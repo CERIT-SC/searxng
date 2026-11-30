@@ -115,6 +115,8 @@ def response(resp: "SXNG_Response") -> EngineResults:  # pylint: disable=too-man
         doi = _field_txt(medline_citation, ".//ELocationID[@EIdType='doi']/text()")
         journal = _field_txt(medline_citation, "./Article/Journal/Title/text()")
         issn = _field_txt(medline_citation, "./Article/Journal/ISSN/text()")
+        pmcid = _field_txt(pubmed_data, "./ArticleIdList/ArticleId[@IdType='pmc']/text()")
+        pmc_url = f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/" if pmcid else ""
 
         authors: list[str] = []
 
@@ -147,6 +149,8 @@ def response(resp: "SXNG_Response") -> EngineResults:  # pylint: disable=too-man
                 issn=[issn],
                 authors=authors,
                 doi=doi,
+                pmcid=pmcid,
+                pmc_url=pmc_url,
                 publishedDate=pub_date,
             )
         )

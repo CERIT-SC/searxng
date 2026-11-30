@@ -77,6 +77,12 @@ class Paper(MainResult, kw_only=True):
     doi: str = ""
     """DOI number (like ``10.1038/d41586-018-07848-2``)."""
 
+    pmcid: str = ""
+    """PubMed Central identifier (like ``PMC1234567``)."""
+
+    pmc_url: str = ""
+    """URL to the full text in PubMed Central."""
+
     issn: list[str] = []
     """List of ISSN numbers like ``1476-4687``"""
 

@@ -57,6 +57,12 @@
       <span>{{ result_link(doi_resolver + result.doi, result.doi) }}</span>
     </div>
   {% endif -%}
+  {%- if result.pmcid %}
+    <div>
+      <span>{{ _("PMCID") }}:</span>
+      <span>{{ result.pmcid }}</span>
+    </div>
+  {% endif -%}
   {%- if result.issn %}
     <div>
       <span>{{ _("ISSN") }}:</span>
@@ -89,6 +95,7 @@
 
 <p class="altlink">
   {%- if result.pdf_url -%}{{ result_link(result.pdf_url, _('PDF')) }}{%- endif -%}
+  {%- if result.pmc_url -%}{{ result_link(result.pmc_url, _('PMC URL')) }}{%- endif -%}
   {%- if result.html_url -%}{{ result_link(result.html_url, _('HTML')) }}{%- endif -%}
   {%- if result.doi %}{{ result_link('https://www.altmetric.com/details/doi/' + result.doi, 'Altmetric') }}{% endif -%}
 </p>
