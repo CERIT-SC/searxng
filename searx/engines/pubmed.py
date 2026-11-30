@@ -131,16 +131,18 @@ def response(resp: "SXNG_Response") -> EngineResults:  # pylint: disable=too-man
             if author_name:
                 authors.append(author_name)
 
-        accepted_date = eval_xpath_getindex(
-            pubmed_data, "./History//PubMedPubDate[@PubStatus='accepted']", 0, default=None
-        )
         pub_date = None
-        if accepted_date is not None:
-            year = eval_xpath_getindex(accepted_date, "./Year", 0)
-            month = eval_xpath_getindex(accepted_date, "./Month", 0)
-            day = eval_xpath_getindex(accepted_date, "./Day", 0)
+        article_date = eval_xpath_getindex(
+            medline_citation, "./Article/ArticleDate", 0, default=None
+        )
+        if article_date is not None:
+            year = eval_xpath_getindex(article_date, "./Year", 0)
+            month = eval_xpath_getindex(article_date, "./Month", 0)
+            day = eval_xpath_getindex(article_date, "./Day", 0)
             try:
-                pub_date = datetime(year=int(year.text), month=int(month.text), day=int(day.text))
+                pub_date = datetime(
+                    year=int(year.text), month=int(month.text), day=int(day.text)
+                )
             except ValueError:
                 pass
 
