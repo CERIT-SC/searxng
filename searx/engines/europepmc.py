@@ -108,6 +108,7 @@ def response(resp: "SXNG_Response") -> EngineResults:
 
         journal_info: dict[str, t.Any] = item.get("journalInfo", {})
         journal: dict[str, t.Any] = journal_info.get("journal", {})
+        issn = journal.get("issn", "")
 
         res.add(
             res.types.Paper(
@@ -115,7 +116,7 @@ def response(resp: "SXNG_Response") -> EngineResults:
                 title=html_to_text(item.get("title", "")),
                 content=html_to_text(item.get("abstractText", "")),
                 journal=journal.get("title", ""),
-                issn=[journal.get("issn", "")],
+                issn=[issn] if issn else [],
                 authors=_get_authors(item),
                 doi=item.get("doi", ""),
                 pmcid=pmcid,
