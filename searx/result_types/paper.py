@@ -43,6 +43,9 @@ class Paper(MainResult, kw_only=True):
     content: str = ""
     """An abstract or excerpt from the document."""
 
+    abstract: str = ""
+    """Complete abstract, which is not truncated during result normalization."""
+
     comments: str = ""
     """Free text display in italic below the content."""
 
@@ -88,6 +91,12 @@ class Paper(MainResult, kw_only=True):
 
     isbn: list[str] = []
     """List of ISBN numbers like ``9780201896831``"""
+
+    txt_url: str = ""
+    """URL to the full article, the plain-text version"""
+
+    xml_url: str = ""
+    """URL to the full article, the XML version"""
 
     pdf_url: str = ""
     """URL to the full article, the PDF version"""

@@ -82,7 +82,9 @@
     </div>
   {% endif -%}
 </div>
-{%- if result.content -%}
+{%- if result.abstract -%}
+  <p class="content">{{- result.abstract -}}</p>
+{%- elif result.content -%}
   <p class="content">{{- result.content | safe -}}</p>
 {%- endif -%}
 {%- if result.comments -%}
@@ -94,6 +96,8 @@
 {% endif -%}
 
 <p class="altlink">
+  {%- if result.txt_url -%}{{ result_link(result.txt_url, 'TXT') }}{%- endif -%}
+  {%- if result.xml_url -%}{{ result_link(result.xml_url, 'XML') }}{%- endif -%}
   {%- if result.pdf_url -%}{{ result_link(result.pdf_url, _('PDF')) }}{%- endif -%}
   {%- if result.pmc_url -%}{{ result_link(result.pmc_url, _('PMC URL')) }}{%- endif -%}
   {%- if result.html_url -%}{{ result_link(result.html_url, _('HTML')) }}{%- endif -%}
