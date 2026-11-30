@@ -78,6 +78,9 @@ def request(query: str, params: "OnlineParams") -> None:
     esearch_resp: "SXNG_Response" = get(esearch_url, timeout=3)
     pmids_results = etree.XML(esearch_resp.content)
     pmids: list[str] = [i.text for i in pmids_results.xpath("//eSearchResult/IdList/Id")]
+    if not pmids:
+        params["url"] = None
+        return
 
     # send efetch request with the IDs from esearch response
     args = urlencode(
@@ -91,6 +94,22 @@ def request(query: str, params: "OnlineParams") -> None:
     params["url"] = efetch_url
 
 
+def _field_txt(xml: ElementType, xpath_str: str) -> str:
+    elem = eval_xpath_getindex(xml, xpath_str, 0, default="")
+    return extract_text(elem, allow_none=True) or ""
+
+
+def _get_abstract_text(xml: ElementType, xpath_str: str) -> str:
+    sections: list[str] = []
+    for abstract_element in eval_xpath_list(xml, xpath_str):
+        section = extract_text(abstract_element) or ""
+        if not section:
+            continue
+        label = abstract_element.get("Label")
+        sections.append(f"{label}: {section}" if label else section)
+    return " ".join(sections)
+
+
 def response(resp: "SXNG_Response") -> EngineResults:  # pylint: disable=too-many-locals
 
     # DTD: https://dtd.nlm.nih.gov/ncbi/pubmed/out/pubmed_250101.dtd
@@ -99,23 +118,21 @@ def response(resp: "SXNG_Response") -> EngineResults:  # pylint: disable=too-man
     efetch_xml = etree.XML(resp.content)
     res = EngineResults()
 
-    def _field_txt(xml: ElementType, xpath_str: str) -> str:
-        elem = eval_xpath_getindex(xml, xpath_str, 0, default="")
-        return extract_text(elem, allow_none=True) or ""
-
     for pubmed_article in eval_xpath_list(efetch_xml, "//PubmedArticle"):
 
         medline_citation: ElementType = eval_xpath_getindex(pubmed_article, "./MedlineCitation", 0)
-        pubmed_data: ElementType = eval_xpath_getindex(pubmed_article, "./PubmedData", 0)
+        pubmed_data: ElementType | None = eval_xpath_getindex(pubmed_article, "./PubmedData", 0, default=None)
 
-        title: str = eval_xpath_getindex(medline_citation, ".//Article/ArticleTitle", 0).text
+        title = _field_txt(medline_citation, ".//Article/ArticleTitle")
         pmid: str = eval_xpath_getindex(medline_citation, ".//PMID", 0).text
         url: str = pubmed_url + pmid
-        content = _field_txt(medline_citation, ".//Abstract/AbstractText//text()")
+        abstract = _get_abstract_text(medline_citation, "./Article/Abstract/AbstractText")
         doi = _field_txt(medline_citation, ".//ELocationID[@EIdType='doi']/text()")
         journal = _field_txt(medline_citation, "./Article/Journal/Title/text()")
         issn = _field_txt(medline_citation, "./Article/Journal/ISSN/text()")
-        pmcid = _field_txt(pubmed_data, "./ArticleIdList/ArticleId[@IdType='pmc']/text()")
+        pmcid = ""
+        if pubmed_data is not None:
+            pmcid = _field_txt(pubmed_data, "./ArticleIdList/ArticleId[@IdType='pmc']/text()")
         pmc_url = f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/" if pmcid else ""
         publication_types = ", ".join(
             extract_text(element) or ""
@@ -132,17 +149,13 @@ def response(resp: "SXNG_Response") -> EngineResults:  # pylint: disable=too-man
                 authors.append(author_name)
 
         pub_date = None
-        article_date = eval_xpath_getindex(
-            medline_citation, "./Article/ArticleDate", 0, default=None
-        )
+        article_date = eval_xpath_getindex(medline_citation, "./Article/ArticleDate", 0, default=None)
         if article_date is not None:
             year = eval_xpath_getindex(article_date, "./Year", 0)
             month = eval_xpath_getindex(article_date, "./Month", 0)
             day = eval_xpath_getindex(article_date, "./Day", 0)
             try:
-                pub_date = datetime(
-                    year=int(year.text), month=int(month.text), day=int(day.text)
-                )
+                pub_date = datetime(year=int(year.text), month=int(month.text), day=int(day.text))
             except ValueError:
                 pass
 
@@ -150,9 +163,9 @@ def response(resp: "SXNG_Response") -> EngineResults:  # pylint: disable=too-man
             res.types.Paper(
                 url=url,
                 title=title,
-                content=content,
+                abstract=abstract,
                 journal=journal,
-                issn=[issn],
+                issn=[issn] if issn else [],
                 authors=authors,
                 doi=doi,
                 pmcid=pmcid,
