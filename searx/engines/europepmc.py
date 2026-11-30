@@ -114,7 +114,7 @@ def response(resp: "SXNG_Response") -> EngineResults:
             res.types.Paper(
                 url=url,
                 title=html_to_text(item.get("title", "")),
-                content=html_to_text(item.get("abstractText", "")),
+                abstract=html_to_text(item.get("abstractText", "")),
                 journal=journal.get("title", ""),
                 issn=[issn] if issn else [],
                 authors=_get_authors(item),
