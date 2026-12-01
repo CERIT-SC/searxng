@@ -58,7 +58,6 @@ class PubMedEngineTests(SearxTestCase):
         self.assertEqual(paper.issn, ["1234-5678"])
         self.assertEqual(paper.pmid, "123")
         self.assertEqual(paper.pmcid, "PMC1234567")
-        self.assertEqual(paper.pmc_url, "https://pmc.ncbi.nlm.nih.gov/articles/PMC1234567/")
         self.assertEqual(paper.type, "Randomized Controlled Trial, Journal Article")
         self.assertEqual(paper.publishedDate, datetime(2023, 2, 1))
 
@@ -104,7 +103,6 @@ class PubMedEngineTests(SearxTestCase):
         self.assertEqual(results[0].title, "Title")
         self.assertEqual(results[0].issn, [])
         self.assertEqual(results[0].pmcid, "")
-        self.assertEqual(results[0].pmc_url, "")
 
     @mock.patch.object(pubmed, "get")
     def test_request_without_pmids_skips_efetch(self, get_mock):

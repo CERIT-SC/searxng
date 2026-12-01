@@ -133,7 +133,6 @@ def response(resp: "SXNG_Response") -> EngineResults:  # pylint: disable=too-man
         pmcid = ""
         if pubmed_data is not None:
             pmcid = _field_txt(pubmed_data, "./ArticleIdList/ArticleId[@IdType='pmc']/text()")
-        pmc_url = f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/" if pmcid else ""
         publication_types = ", ".join(
             extract_text(element) or ""
             for element in eval_xpath_list(medline_citation, "./Article/PublicationTypeList/PublicationType")
@@ -170,7 +169,6 @@ def response(resp: "SXNG_Response") -> EngineResults:  # pylint: disable=too-man
                 doi=doi,
                 pmid=pmid,
                 pmcid=pmcid,
-                pmc_url=pmc_url,
                 type=publication_types,
                 publishedDate=pub_date,
             )
