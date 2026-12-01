@@ -2,7 +2,8 @@
 """`Europe PMC`_ provides comprehensive access to life sciences literature from
 trusted sources.  With Europe PMC you can search and read millions of
 publications, preprints and other documents enriched with links to supporting
-data, reviews, protocols, and other relevant resources.
+data, reviews, protocols, and other relevant resources.  Publication licenses
+are included when available.
 
 .. _Europe PMC: https://europepmc.org/
 
@@ -119,6 +120,7 @@ def response(resp: "SXNG_Response") -> EngineResults:
                 issn=[issn] if issn else [],
                 authors=_get_authors(item),
                 doi=item.get("doi", ""),
+                license=(item.get("license") or "").upper(),
                 pmid=pmid,
                 pmcid=pmcid,
                 publishedDate=_get_published_date(item),

@@ -56,7 +56,13 @@
       <span>{{ _("DOI") }}:</span>
       <span>{{ result_link(doi_resolver + result.doi, result.doi) }}</span>
     </div>
-  {% endif -%}
+  {%- endif -%}
+  {%- if result.license %}
+    <div>
+      <span>{{ _("License") }}:</span>
+      <span>{{ result.license }}</span>
+    </div>
+  {%- endif -%}
   {%- if result.pmid %}
     <div>
       <span>{{ _("PMID") }}:</span>

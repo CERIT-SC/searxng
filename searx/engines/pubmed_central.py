@@ -7,8 +7,9 @@ Only articles available for automated retrieval are returned.  The main link
 is the PMC article page, with TXT, XML and PDF links to the article's S3
 artifacts.  A non-manuscript version is preferred when multiple versions are
 available.  The ``Supplements and figures`` section links directly to the files in
-the article's ``media_urls`` metadata.  Abstract, journal and publication type
-come from PubMed when the article has a PMID.
+the article's ``media_urls`` metadata.  The license comes from the selected
+version's metadata.  Abstract, journal and publication type come from PubMed
+when the article has a PMID.
 
 .. _PubMed Central: https://pmc.ncbi.nlm.nih.gov/
 .. _PMC Article Datasets on AWS: https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/
@@ -113,6 +114,7 @@ def response(resp: SXNG_Response) -> EngineResults:
                 issn=article.issn if article else [],
                 authors=article.authors if article else [],
                 doi=(article.doi if article else "") or item.get("doi", ""),
+                license=item.get("license_code") or "",
                 pmid=str(item.get("pmid") or ""),
                 pmcid=pmcid,
                 media_urls=[_https_url(url) for url in item.get("media_urls", [])],

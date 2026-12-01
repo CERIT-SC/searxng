@@ -39,6 +39,7 @@ class EuropePMCEngineTests(SearxTestCase):
                         "abstractText": "A complete background.",
                         "authorString": "Doe J, Smith A.",
                         "doi": "10.1000/test",
+                        "license": "cc by",
                         "journalInfo": {"journal": {"title": "Journal of Testing", "issn": "1234-5678"}},
                         "firstPublicationDate": "2023-02-01",
                         "pubTypeList": {"pubType": ["Randomized Controlled Trial", "Journal Article"]},
@@ -77,6 +78,7 @@ class EuropePMCEngineTests(SearxTestCase):
         self.assertEqual(paper.issn, ["1234-5678"])
         self.assertEqual(paper.authors, ["Doe J", "Smith A"])
         self.assertEqual(paper.doi, "10.1000/test")
+        self.assertEqual(paper.license, "CC BY")
         self.assertEqual(paper.pmid, "123")
         self.assertEqual(paper.pmcid, "PMC1234567")
         self.assertEqual(paper.type, "Randomized Controlled Trial, Journal Article")

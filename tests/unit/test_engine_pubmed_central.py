@@ -45,6 +45,7 @@ class PubMedCentralEngineTests(SearxTestCase):
                 "pmid": 123,
                 "title": "Article title",
                 "doi": "10.1000/test",
+                "license_code": "CC BY",
                 "text_url": "s3://pmc-oa-opendata/PMC12503546.1/PMC12503546.1.txt?md5=text",
                 "media_urls": [
                     "s3://pmc-oa-opendata/PMC12503546.1/supplement.xlsx?md5=0123456789abcdef0123456789abcdef"
@@ -70,6 +71,7 @@ class PubMedCentralEngineTests(SearxTestCase):
         self.assertEqual(paper.pmid, "123")
         self.assertEqual(paper.issn, ["1234-5678"])
         self.assertEqual(paper.journal, "Journal")
+        self.assertEqual(paper.license, "CC BY")
         self.assertEqual(paper.type, "Journal Article")
         self.assertEqual(paper.publishedDate, datetime(2023, 2, 1))
         self.assertEqual(
