@@ -6,8 +6,9 @@ plain-text articles in the `PMC Article Datasets on AWS`_.
 Only articles available for automated retrieval are returned.  The main link
 is the PMC article page, with TXT, XML and PDF links to the article's S3
 artifacts.  A non-manuscript version is preferred when multiple versions are
-available.  Abstract, journal and publication type come from PubMed when the
-article has a PMID.
+available.  The ``Supplements and figures`` section links directly to the files in
+the article's ``media_urls`` metadata.  Abstract, journal and publication type
+come from PubMed when the article has a PMID.
 
 .. _PubMed Central: https://pmc.ncbi.nlm.nih.gov/
 .. _PMC Article Datasets on AWS: https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/
@@ -114,6 +115,7 @@ def response(resp: SXNG_Response) -> EngineResults:
                 doi=(article.doi if article else "") or item.get("doi", ""),
                 pmid=str(item.get("pmid") or ""),
                 pmcid=pmcid,
+                media_urls=[_https_url(url) for url in item.get("media_urls", [])],
                 txt_url=text_url,
                 xml_url=_https_url(item.get("xml_url") or ""),
                 pdf_url=_https_url(item.get("pdf_url") or ""),

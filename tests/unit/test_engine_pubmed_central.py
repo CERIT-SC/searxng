@@ -4,8 +4,10 @@
 from datetime import datetime
 
 import mock
+from flask import render_template
 
 from searx.engines import pubmed_central
+from searx.result_types.paper import Paper
 from tests import SearxTestCase
 
 
@@ -44,6 +46,9 @@ class PubMedCentralEngineTests(SearxTestCase):
                 "title": "Article title",
                 "doi": "10.1000/test",
                 "text_url": "s3://pmc-oa-opendata/PMC12503546.1/PMC12503546.1.txt?md5=text",
+                "media_urls": [
+                    "s3://pmc-oa-opendata/PMC12503546.1/supplement.xlsx?md5=0123456789abcdef0123456789abcdef"
+                ],
                 "is_manuscript": False,
             }
         }
@@ -67,3 +72,37 @@ class PubMedCentralEngineTests(SearxTestCase):
         self.assertEqual(paper.journal, "Journal")
         self.assertEqual(paper.type, "Journal Article")
         self.assertEqual(paper.publishedDate, datetime(2023, 2, 1))
+        self.assertEqual(
+            paper.media_urls,
+            [f"{pubmed_central.s3_url}/PMC12503546.1/supplement.xlsx" "?md5=0123456789abcdef0123456789abcdef"],
+        )
+
+    def test_media_download_links(self):
+        media_urls = [
+            f"{pubmed_central.s3_url}/PMC10009416.1/NPR2-43-85-g001.jpg",
+            f"{pubmed_central.s3_url}/PMC10009416.1/NPR2-43-85-s001.xlsx",
+        ]
+        paper = Paper(
+            url="https://pmc.ncbi.nlm.nih.gov/articles/PMC10009416/",
+            title="Example article",
+            media_urls=media_urls,
+        )
+        with self.app.test_request_context("/"):
+            self.app.preprocess_request()
+            html = render_template(
+                "simple/result_templates/paper.html",
+                result=paper,
+                favicons={},
+                image_proxify=lambda url: url,
+                favicon_resolver="",
+                results_on_new_tab=False,
+                cache_url="",
+                get_pretty_url=lambda url: [],
+            )
+        self.assertIn("<summary>Supplements and figures (2)</summary>", html)
+        self.assertIn("<details>", html)
+        self.assertNotIn("open>", html)
+        for url in media_urls:
+            self.assertIn(f'href="{url}"', html)
+            filename = url.rsplit("/", 1)[-1]
+            self.assertIn(f">{filename}</a>", html)

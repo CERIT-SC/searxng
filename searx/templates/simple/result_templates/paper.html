@@ -108,5 +108,15 @@
   {%- if result.html_url -%}{{ result_link(result.html_url, _('HTML')) }}{%- endif -%}
   {%- if result.doi %}{{ result_link('https://www.altmetric.com/details/doi/' + result.doi, 'Altmetric') }}{% endif -%}
 </p>
+{%- if result.media_urls %}
+<details>
+  <summary>{{ _('Supplements and figures') }} ({{ result.media_urls | length }})</summary>
+  <ul>
+    {%- for media_url in result.media_urls %}
+    <li>{{ result_link(media_url, media_url.rsplit('/', 1)[-1].split('?', 1)[0]) }}</li>
+    {%- endfor %}
+  </ul>
+</details>
+{%- endif %}
 {{- result_sub_footer(result) -}}
 {{- result_footer(result) }}

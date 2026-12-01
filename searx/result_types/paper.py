@@ -89,6 +89,9 @@ class Paper(MainResult, kw_only=True):
     pmc_url: str = ""
     """URL to the full text in PubMed Central."""
 
+    media_urls: list[str] = []
+    """URLs to supplementary files and figures associated with the paper."""
+
     issn: list[str] = []
     """List of ISSN numbers like ``1476-4687``"""
 
