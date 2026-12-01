@@ -58,7 +58,7 @@ about = {
 
 categories = ["science", "scientific publications"]
 paging = True
-page_size = 10
+page_size = 50
 api_key: str = ""
 """Optional NCBI API key used for E-utilities requests."""
 

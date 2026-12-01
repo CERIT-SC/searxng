@@ -53,7 +53,7 @@ paging = True
 search_url = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 article_url = "https://europepmc.org/article/"
 
-page_size = 10
+page_size = 50
 
 CACHE: EngineCache
 """Cache for storing the pagination cursor."""

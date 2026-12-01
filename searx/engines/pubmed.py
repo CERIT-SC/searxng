@@ -59,7 +59,7 @@ eutils_api = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
 # engine dependent config
 paging = True
-page_size = 20
+page_size = 50
 pubmed_url = "https://www.ncbi.nlm.nih.gov/pubmed/"
 api_key: str = ""
 """Optional NCBI API key used for E-utilities requests."""
