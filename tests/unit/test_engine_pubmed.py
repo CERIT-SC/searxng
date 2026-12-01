@@ -56,6 +56,7 @@ class PubMedEngineTests(SearxTestCase):
         self.assertEqual(paper.abstract, "BACKGROUND: A complete background. RESULTS: A result with P < 0.05.")
         self.assertEqual(paper.authors, ["Jane Doe"])
         self.assertEqual(paper.issn, ["1234-5678"])
+        self.assertEqual(paper.pmid, "123")
         self.assertEqual(paper.pmcid, "PMC1234567")
         self.assertEqual(paper.pmc_url, "https://pmc.ncbi.nlm.nih.gov/articles/PMC1234567/")
         self.assertEqual(paper.type, "Randomized Controlled Trial, Journal Article")

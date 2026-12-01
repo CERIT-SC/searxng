@@ -40,7 +40,7 @@ class PubMedCentralEngineTests(SearxTestCase):
         metadata = {
             "PMC12503546.1": {
                 "version": 1,
-                "pmid": "123",
+                "pmid": 123,
                 "title": "Article title",
                 "doi": "10.1000/test",
                 "text_url": "s3://pmc-oa-opendata/PMC12503546.1/PMC12503546.1.txt?md5=text",
@@ -62,6 +62,7 @@ class PubMedCentralEngineTests(SearxTestCase):
         self.assertEqual(paper.abstract, expected)
         self.assertTrue(paper.abstract.endswith("SUMMARY: A labelled summary."))
         self.assertEqual(paper.content, "")
+        self.assertEqual(paper.pmid, "123")
         self.assertEqual(paper.issn, ["1234-5678"])
         self.assertEqual(paper.journal, "Journal")
         self.assertEqual(paper.type, "Journal Article")

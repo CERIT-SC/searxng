@@ -103,6 +103,7 @@ def response(resp: "SXNG_Response") -> EngineResults:
         source = item.get("source", "")
         identifier = item.get("id", "")
         url = f"{article_url}{source}/{identifier}" if source and identifier else ""
+        pmid = str(item.get("pmid", ""))
         pmcid = item.get("pmcid", "")
         pmc_url = f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/" if pmcid else ""
 
@@ -119,6 +120,7 @@ def response(resp: "SXNG_Response") -> EngineResults:
                 issn=[issn] if issn else [],
                 authors=_get_authors(item),
                 doi=item.get("doi", ""),
+                pmid=pmid,
                 pmcid=pmcid,
                 pmc_url=pmc_url,
                 publishedDate=_get_published_date(item),

@@ -57,6 +57,12 @@
       <span>{{ result_link(doi_resolver + result.doi, result.doi) }}</span>
     </div>
   {% endif -%}
+  {%- if result.pmid %}
+    <div>
+      <span>{{ _("PMID") }}:</span>
+      <span>{{ result_link('https://pubmed.ncbi.nlm.nih.gov/' + result.pmid, result.pmid) }}</span>
+    </div>
+  {% endif -%}
   {%- if result.pmcid %}
     <div>
       <span>{{ _("PMCID") }}:</span>

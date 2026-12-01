@@ -168,6 +168,7 @@ def response(resp: "SXNG_Response") -> EngineResults:  # pylint: disable=too-man
                 issn=[issn] if issn else [],
                 authors=authors,
                 doi=doi,
+                pmid=pmid,
                 pmcid=pmcid,
                 pmc_url=pmc_url,
                 type=publication_types,

@@ -35,6 +35,7 @@ from lxml import etree
 from searx.engines import pubmed
 from searx.network import Request, SXNG_Response, get, multi_requests
 from searx.result_types import EngineResults
+from searx.utils import extract_text
 
 if t.TYPE_CHECKING:
     from searx.search.processors import OnlineParams
@@ -111,6 +112,7 @@ def response(resp: SXNG_Response) -> EngineResults:
                 issn=article.issn if article else [],
                 authors=article.authors if article else [],
                 doi=(article.doi if article else "") or item.get("doi", ""),
+                pmid=str(item.get("pmid") or ""),
                 pmcid=pmcid,
                 txt_url=text_url,
                 xml_url=_https_url(item.get("xml_url") or ""),
@@ -190,7 +192,13 @@ def _get_pubmed_articles(
     for article_xml in efetch_xml.xpath("//PubmedArticle"):
         pmcid = article_xml.findtext("./PubmedData/ArticleIdList/ArticleId[@IdType='pmc']") or ""
         if pmcid:
-            abstracts[pmcid] = pubmed._get_abstract_text(article_xml, "./MedlineCitation/Article/Abstract/AbstractText")
+            sections = []
+            for element in article_xml.xpath("./MedlineCitation/Article/Abstract/AbstractText"):
+                section = extract_text(element) or ""
+                if section:
+                    label = element.get("Label")
+                    sections.append(f"{label}: {section}" if label else section)
+            abstracts[pmcid] = " ".join(sections)
 
     articles = {article.pmcid: article for article in pubmed.response(efetch_resp) if article.pmcid}
     return articles, abstracts

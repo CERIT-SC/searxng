@@ -80,6 +80,9 @@ class Paper(MainResult, kw_only=True):
     doi: str = ""
     """DOI number (like ``10.1038/d41586-018-07848-2``)."""
 
+    pmid: str = ""
+    """PubMed identifier (like ``36537061``)."""
+
     pmcid: str = ""
     """PubMed Central identifier (like ``PMC1234567``)."""
 
