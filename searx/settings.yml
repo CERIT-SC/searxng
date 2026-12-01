@@ -769,6 +769,7 @@ engines:
   - name: europepmc
     engine: europepmc
     shortcut: epmc
+    timeout: 60
 
   - name: erowid
     engine: xpath

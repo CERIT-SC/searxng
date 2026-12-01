@@ -52,7 +52,7 @@ paging = True
 search_url = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 article_url = "https://europepmc.org/article/"
 
-page_size = 20
+page_size = 10
 
 CACHE: EngineCache
 """Cache for storing the pagination cursor."""
@@ -69,7 +69,7 @@ def _cache_key(query: str, page: int) -> str:
 
 def request(query: str, params: "OnlineParams") -> None:
     args = {
-        "query": query,
+        "query": f"({query}) AND OPEN_ACCESS:y",
         "format": "json",
         "resultType": "core",
         "pageSize": page_size,
