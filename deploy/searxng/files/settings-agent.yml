@@ -26,6 +26,7 @@ use_default_settings:
       - stackoverflow      # served by the "stackexchange" engine in defaults
       - arxiv
       - pubmed
+      - pubmed central
       - europepmc
       - semantic scholar
       - openalex
@@ -297,7 +298,13 @@ engines:
   
   - name: seznam
     disabled: false
-  
+
+  - name: pubmed
+    api_key: {{ .Values.searxng.ncbiApiKey | quote }}
+
+  - name: pubmed central
+    api_key: {{ .Values.searxng.ncbiApiKey | quote }}
+
   - name: startpage
     inactive: false
 

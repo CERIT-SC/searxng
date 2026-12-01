@@ -23,6 +23,7 @@ Configuration
      engine: pubmed_central
      shortcut: pmc
      timeout: 10.0
+     api_key: ""  # optional NCBI API key
 
 Implementations
 ===============
@@ -58,6 +59,8 @@ about = {
 categories = ["science", "scientific publications"]
 paging = True
 page_size = 10
+api_key: str = ""
+"""Optional NCBI API key used for E-utilities requests."""
 
 eutils_api = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 s3_url = "https://pmc-oa-opendata.s3.amazonaws.com"
@@ -66,17 +69,17 @@ s3_prefix = "s3://pmc-oa-opendata/"
 
 def request(query: str, params: "OnlineParams") -> None:
     term = f"({query}) AND (open_access[filter] OR author_manuscript[filter]) " "NOT pmc embargo[filter]"
-    args = urlencode(
-        {
-            "db": "pmc",
-            "term": term,
-            "retmode": "json",
-            "retstart": (params["pageno"] - 1) * page_size,
-            "retmax": page_size,
-            "sort": "relevance",
-        }
-    )
-    params["url"] = f"{eutils_api}/esearch.fcgi?{args}"
+    args = {
+        "db": "pmc",
+        "term": term,
+        "retmode": "json",
+        "retstart": (params["pageno"] - 1) * page_size,
+        "retmax": page_size,
+        "sort": "relevance",
+    }
+    if api_key:
+        args["api_key"] = api_key
+    params["url"] = f"{eutils_api}/esearch.fcgi?{urlencode(args)}"
 
 
 def response(resp: SXNG_Response) -> EngineResults:
@@ -189,8 +192,10 @@ def _get_pubmed_articles(
     if not pmids:
         return {}, {}
 
-    args = urlencode({"db": "pubmed", "id": ",".join(pmids), "retmode": "xml"})
-    efetch_resp = get(f"{eutils_api}/efetch.fcgi?{args}")
+    args = {"db": "pubmed", "id": ",".join(pmids), "retmode": "xml"}
+    if api_key:
+        args["api_key"] = api_key
+    efetch_resp = get(f"{eutils_api}/efetch.fcgi?{urlencode(args)}")
     efetch_xml = etree.XML(efetch_resp.content)
     abstracts = {}
     for article_xml in efetch_xml.xpath("//PubmedArticle"):

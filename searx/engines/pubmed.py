@@ -13,6 +13,7 @@ Configuration
    - name: pubmed
      engine: pubmed
      shortcut: pub
+     api_key: ""  # optional NCBI API key
 
 Implementations
 ===============
@@ -60,20 +61,22 @@ eutils_api = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 paging = True
 page_size = 20
 pubmed_url = "https://www.ncbi.nlm.nih.gov/pubmed/"
+api_key: str = ""
+"""Optional NCBI API key used for E-utilities requests."""
 
 
 def request(query: str, params: "OnlineParams") -> None:
 
-    args = urlencode(
-        {
-            "db": "pubmed",
-            "term": query,
-            "retstart": (params["pageno"] - 1) * page_size,
-            "retmax": page_size,
-            "sort": "relevance",
-        }
-    )
-    esearch_url = f"{eutils_api}/esearch.fcgi?{args}"
+    args = {
+        "db": "pubmed",
+        "term": query,
+        "retstart": (params["pageno"] - 1) * page_size,
+        "retmax": page_size,
+        "sort": "relevance",
+    }
+    if api_key:
+        args["api_key"] = api_key
+    esearch_url = f"{eutils_api}/esearch.fcgi?{urlencode(args)}"
     # DTD: https://eutils.ncbi.nlm.nih.gov/eutils/dtd/20060628/esearch.dtd
     esearch_resp: "SXNG_Response" = get(esearch_url, timeout=3)
     pmids_results = etree.XML(esearch_resp.content)
@@ -83,14 +86,14 @@ def request(query: str, params: "OnlineParams") -> None:
         return
 
     # send efetch request with the IDs from esearch response
-    args = urlencode(
-        {
-            "db": "pubmed",
-            "retmode": "xml",
-            "id": ",".join(pmids),
-        }
-    )
-    efetch_url = f"{eutils_api}/efetch.fcgi?{args}"
+    args = {
+        "db": "pubmed",
+        "retmode": "xml",
+        "id": ",".join(pmids),
+    }
+    if api_key:
+        args["api_key"] = api_key
+    efetch_url = f"{eutils_api}/efetch.fcgi?{urlencode(args)}"
     params["url"] = efetch_url
 
 

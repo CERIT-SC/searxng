@@ -2,6 +2,7 @@
 # pylint: disable=missing-module-docstring,missing-class-docstring
 
 from datetime import datetime
+from urllib.parse import parse_qs, urlparse
 
 import mock
 from flask import render_template
@@ -108,3 +109,17 @@ class PubMedCentralEngineTests(SearxTestCase):
             self.assertIn(f'href="{url}"', html)
             filename = url.rsplit("/", 1)[-1]
             self.assertIn(f">{filename}</a>", html)
+
+    @mock.patch.object(pubmed_central, "get")
+    def test_eutils_requests_include_api_key(self, get_mock):
+        get_mock.return_value = mock.Mock(content=b"<PubmedArticleSet />")
+        params = {"pageno": 1}
+
+        with mock.patch.object(pubmed_central, "api_key", "test key"):
+            pubmed_central.request("cancer", params)  # pyright: ignore[reportArgumentType]
+            pubmed_central._get_pubmed_articles({"PMC123.1": {"pmid": 123}})
+
+        esearch_query = parse_qs(urlparse(params["url"]).query)
+        efetch_query = parse_qs(urlparse(get_mock.call_args.args[0]).query)
+        self.assertEqual(esearch_query["api_key"], ["test key"])
+        self.assertEqual(efetch_query["api_key"], ["test key"])

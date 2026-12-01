@@ -2,6 +2,7 @@
 # pylint: disable=missing-module-docstring,missing-class-docstring
 
 from datetime import datetime
+from urllib.parse import parse_qs, urlparse
 
 import mock
 
@@ -113,3 +114,18 @@ class PubMedEngineTests(SearxTestCase):
 
         self.assertIsNone(params["url"])
         get_mock.assert_called_once()
+        esearch_query = parse_qs(urlparse(get_mock.call_args.args[0]).query)
+        self.assertNotIn("api_key", esearch_query)
+
+    @mock.patch.object(pubmed, "get")
+    def test_request_adds_api_key_to_eutils_requests(self, get_mock):
+        get_mock.return_value = mock.Mock(content=b"<eSearchResult><IdList><Id>123</Id></IdList></eSearchResult>")
+        params = {"pageno": 1}
+
+        with mock.patch.object(pubmed, "api_key", "test key"):
+            pubmed.request("cancer", params)  # pyright: ignore[reportArgumentType]
+
+        esearch_query = parse_qs(urlparse(get_mock.call_args.args[0]).query)
+        efetch_query = parse_qs(urlparse(params["url"]).query)
+        self.assertEqual(esearch_query["api_key"], ["test key"])
+        self.assertEqual(efetch_query["api_key"], ["test key"])
