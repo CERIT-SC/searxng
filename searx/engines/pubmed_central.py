@@ -68,7 +68,7 @@ s3_prefix = "s3://pmc-oa-opendata/"
 
 
 def request(query: str, params: "OnlineParams") -> None:
-    term = f"({query}) AND (open_access[filter] OR author_manuscript[filter]) " "NOT pmc embargo[filter]"
+    term = query
     args = {
         "db": "pmc",
         "term": term,
@@ -85,7 +85,7 @@ def request(query: str, params: "OnlineParams") -> None:
 def response(resp: SXNG_Response) -> EngineResults:
     res = EngineResults()
     search_result = resp.json().get("esearchresult", {})
-    pmcids = [f"PMC{uid}" for uid in search_result.get("idlist", [])]
+    pmcids = [f"PMC{id}" for id in search_result.get("idlist", [])]
     if not pmcids:
         return res
 
@@ -121,9 +121,9 @@ def response(resp: SXNG_Response) -> EngineResults:
                 pmid=str(item.get("pmid") or ""),
                 pmcid=pmcid,
                 media_urls=[_https_url(url) for url in item.get("media_urls", [])],
-                txt_url=text_url,
-                xml_url=_https_url(item.get("xml_url") or ""),
-                pdf_url=_https_url(item.get("pdf_url") or ""),
+                txt_url=_https_url(item.get("text_url", "")),
+                xml_url=_https_url(item.get("xml_url", "")),
+                pdf_url=_https_url(item.get("pdf_url", "")),
                 type=article.type if article else "",
                 publishedDate=article.publishedDate if article else None,
             )
@@ -134,36 +134,33 @@ def response(resp: SXNG_Response) -> EngineResults:
 
 def _select_version(items: list[dict[str, t.Any]]) -> dict[str, t.Any]:
     """Return one version per PMCID, preferring published articles over manuscripts."""
-    published = [item for item in items if not item.get("is_manuscript")]
-    return max(published or items, key=lambda item: int(item["version"]))
+    return max(items, key=lambda item: (not item.get("is_manuscript"), int(item["version"])))
 
 
 def _discover_versions(pmcids: list[str]) -> dict[str, list[str]]:
     """Find article versions in S3; version 1 is not always available."""
-    list_urls = {
+    urls = {
         pmcid: f"{s3_url}/?{urlencode({'list-type': '2', 'prefix': f'{pmcid}.', 'delimiter': '/'})}" for pmcid in pmcids
     }
-    responses = _get_many(list(list_urls.values()))
+    responses = _get_many(list(urls.values()))
     versions: dict[str, list[str]] = {}
 
-    for pmcid, url in list_urls.items():
+    for pmcid, url in urls.items():
         if url not in responses:
             continue
         root = etree.XML(responses[url].content)
         prefixes = root.xpath("//*[local-name()='CommonPrefixes']/*[local-name()='Prefix']/text()")
-        versions[pmcid] = sorted(
-            (
-                prefix.strip("/")
-                for prefix in prefixes
-                if prefix.startswith(f"{pmcid}.") and prefix.strip("/").rsplit(".", 1)[-1].isdigit()
-            ),
-            key=lambda version: int(version.rsplit(".", 1)[1]),
-        )
+        versions[pmcid] = [
+            prefix.strip("/")
+            for prefix in prefixes
+            if prefix.startswith(f"{pmcid}.") and prefix.strip("/").rsplit(".", 1)[-1].isdigit()
+        ]
 
     return versions
 
 
 def _get_metadata(versions: t.Iterable[str]) -> dict[str, dict[str, t.Any]]:
+    """Get metadata for each version from S3."""
     urls = {version: f"{s3_url}/metadata/{version}.json" for version in versions}
     responses = _get_many(list(urls.values()))
     metadata = {}
@@ -177,6 +174,7 @@ def _get_metadata(versions: t.Iterable[str]) -> dict[str, dict[str, t.Any]]:
 
 
 def _get_many(urls: list[str]) -> dict[str, SXNG_Response]:
+    """Perform multiple requests in parallel and return a mapping of URL to response."""
     responses = multi_requests([Request.get(url) for url in urls])
     return {
         url: response
@@ -188,6 +186,7 @@ def _get_many(urls: list[str]) -> dict[str, SXNG_Response]:
 def _get_pubmed_articles(
     metadata: dict[str, dict[str, t.Any]],
 ) -> tuple[dict[str, t.Any], dict[str, str]]:
+    """Get PubMed articles for each version with a PMID."""
     pmids = list(dict.fromkeys(str(item["pmid"]) for item in metadata.values() if item.get("pmid")))
     if not pmids:
         return {}, {}
@@ -214,6 +213,7 @@ def _get_pubmed_articles(
 
 
 def _https_url(url: str) -> str:
+    """Convert S3 URL to HTTPS URL."""
     if not url.startswith(s3_prefix):
         return ""
     return f"{s3_url}/{url[len(s3_prefix):]}"
