@@ -8,8 +8,8 @@ is the PMC article page, with TXT, XML and PDF links to the article's S3
 artifacts.  A non-manuscript version is preferred when multiple versions are
 available.  The ``Supplements and figures`` section links directly to the files in
 the article's ``media_urls`` metadata.  The license comes from the selected
-version's metadata.  Abstract, journal and publication type come from PubMed
-when the article has a PMID.
+version's metadata.  Abstract, journal and publication type come from PMC's
+JATS XML.
 
 .. _PubMed Central: https://pmc.ncbi.nlm.nih.gov/
 .. _PMC Article Datasets on AWS: https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/
@@ -31,14 +31,14 @@ Implementations
 
 import typing as t
 
+from datetime import datetime
 from urllib.parse import urlencode
 
 from lxml import etree
 
-from searx.engines import pubmed
 from searx.network import Request, SXNG_Response, get, multi_requests
 from searx.result_types import EngineResults
-from searx.utils import extract_text
+from searx.utils import ElementType, extract_text
 
 if t.TYPE_CHECKING:
     from searx.search.processors import OnlineParams
@@ -85,59 +85,56 @@ def request(query: str, params: "OnlineParams") -> None:
 def response(resp: SXNG_Response) -> EngineResults:
     res = EngineResults()
     search_result = resp.json().get("esearchresult", {})
-    pmcids = [f"PMC{id}" for id in search_result.get("idlist", [])]
-    if not pmcids:
+
+    pmcids_without_prefix = search_result.get("idlist", [])
+    if not pmcids_without_prefix:
         return res
+    pmcids_with_prefix = [f"PMC{pmcid}" for pmcid in pmcids_without_prefix]
 
-    versions = _discover_versions(pmcids)
-    metadata = _get_metadata(version for items in versions.values() for version in items)
-    if not metadata:
-        return res
+    s3_article_versions = _discover_s3_article_versions(pmcids_with_prefix)
+    s3_metadata = _get_s3_metadata(version for items in s3_article_versions.values() for version in items)
+    eutils_metadata = _get_eutils_metadata(pmcids_without_prefix)
 
-    articles, abstracts = _get_pubmed_articles(metadata)
 
-    for pmcid in pmcids:
-        items = [metadata[version] for version in versions.get(pmcid, []) if version in metadata]
-        if not items:
+    for pmcid_with_prefix in pmcids_with_prefix:
+        s3_items = [s3_metadata[version] for version in s3_article_versions.get(pmcid_with_prefix, []) if version in s3_metadata]
+        if not s3_items:
             continue
 
-        item = _select_version(items)
-        text_url = _https_url(item.get("text_url", ""))
-        if not text_url:
-            continue
+        s3_item = _select_article_version_in_s3(s3_items)
 
-        article = articles.get(pmcid)
-        pmc_url = f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/"
+        eutils_item = eutils_metadata.get(pmcid_with_prefix, {})
+        pmc_url = f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid_with_prefix}/"
         res.add(
             res.types.Paper(
                 url=pmc_url,
-                title=(article.title if article else "") or item.get("title", ""),
-                abstract=abstracts.get(pmcid, ""),
-                journal=article.journal if article else "",
-                issn=article.issn if article else [],
-                authors=article.authors if article else [],
-                doi=(article.doi if article else "") or item.get("doi", ""),
-                license=item.get("license_code") or "",
-                pmid=str(item.get("pmid") or ""),
-                pmcid=pmcid,
-                media_urls=[_https_url(url) for url in item.get("media_urls", [])],
-                txt_url=_https_url(item.get("text_url", "")),
-                xml_url=_https_url(item.get("xml_url", "")),
-                pdf_url=_https_url(item.get("pdf_url", "")),
-                type=article.type if article else "",
-                publishedDate=article.publishedDate if article else None,
+                title=eutils_item.get("title") or s3_item.get("title", ""),
+                abstract=eutils_item.get("abstract", ""),
+                journal=eutils_item.get("journal", ""),
+                issn=eutils_item.get("issn", []),
+                authors=eutils_item.get("authors", []),
+                doi=eutils_item.get("doi") or s3_item.get("doi", ""),
+                license=s3_item.get("license_code") or "",
+                pmid=str(eutils_item.get("pmid") or s3_item.get("pmid") or ""),
+                pmcid=pmcid_with_prefix,
+                media_urls=[_https_url(url) for url in s3_item.get("media_urls", [])],
+                txt_url=_https_url(s3_item.get("text_url", "")),
+                xml_url=_https_url(s3_item.get("xml_url", "")),
+                pdf_url=_https_url(s3_item.get("pdf_url", "")),
+                type=eutils_item.get("type", ""),
+                publishedDate=eutils_item.get("publishedDate"),
             )
         )
 
     return res
 
 
-def _select_version(items: list[dict[str, t.Any]]) -> dict[str, t.Any]:
+def _select_article_version_in_s3(items: list[dict[str, t.Any]]) -> dict[str, t.Any]:
     """Return one version per PMCID, preferring published articles over manuscripts."""
     return max(items, key=lambda item: (not item.get("is_manuscript"), int(item["version"])))
 
 
-def _discover_versions(pmcids: list[str]) -> dict[str, list[str]]:
+def _discover_s3_article_versions(pmcids: list[str]) -> dict[str, list[str]]:
     """Find article versions in S3; version 1 is not always available."""
     urls = {
         pmcid: f"{s3_url}/?{urlencode({'list-type': '2', 'prefix': f'{pmcid}.', 'delimiter': '/'})}" for pmcid in pmcids
@@ -159,7 +156,7 @@ def _discover_versions(pmcids: list[str]) -> dict[str, list[str]]:
     return versions
 
 
-def _get_metadata(versions: t.Iterable[str]) -> dict[str, dict[str, t.Any]]:
+def _get_s3_metadata(versions: t.Iterable[str]) -> dict[str, dict[str, t.Any]]:
     """Get metadata for each version from S3."""
     urls = {version: f"{s3_url}/metadata/{version}.json" for version in versions}
     responses = _get_many(list(urls.values()))
@@ -183,33 +180,74 @@ def _get_many(urls: list[str]) -> dict[str, SXNG_Response]:
     }
 
 
-def _get_pubmed_articles(
-    metadata: dict[str, dict[str, t.Any]],
-) -> tuple[dict[str, t.Any], dict[str, str]]:
-    """Get PubMed articles for each version with a PMID."""
-    pmids = list(dict.fromkeys(str(item["pmid"]) for item in metadata.values() if item.get("pmid")))
-    if not pmids:
-        return {}, {}
-
-    args = {"db": "pubmed", "id": ",".join(pmids), "retmode": "xml"}
+def _get_eutils_metadata(pmcids_without_prefix: t.Iterable[str]) -> dict[str, dict[str, t.Any]]:
+    """Get article metadata directly from PMC's JATS XML, keyed by PMCID."""
+    args = {"db": "pmc", "id": ",".join(pmcids_without_prefix), "retmode": "xml"}
     if api_key:
         args["api_key"] = api_key
     efetch_resp = get(f"{eutils_api}/efetch.fcgi?{urlencode(args)}")
-    efetch_xml = etree.XML(efetch_resp.content)
-    abstracts = {}
-    for article_xml in efetch_xml.xpath("//PubmedArticle"):
-        pmcid = article_xml.findtext("./PubmedData/ArticleIdList/ArticleId[@IdType='pmc']") or ""
-        if pmcid:
-            sections = []
-            for element in article_xml.xpath("./MedlineCitation/Article/Abstract/AbstractText"):
-                section = extract_text(element) or ""
-                if section:
-                    label = element.get("Label")
-                    sections.append(f"{label}: {section}" if label else section)
-            abstracts[pmcid] = " ".join(sections)
+    articles = {}
 
-    articles = {article.pmcid: article for article in pubmed.response(efetch_resp) if article.pmcid}
-    return articles, abstracts
+    for article_xml in etree.XML(efetch_resp.content).xpath("/pmc-articleset/article"):
+        article_meta = article_xml.find("./front/article-meta")
+        if article_meta is None:
+            continue
+        pmcid = article_meta.findtext("./article-id[@pub-id-type='pmcid']") or ""
+        if not pmcid:
+            continue
+
+        published_date = None
+        date_xml = article_meta.find("./pub-date[@pub-type='epub']")
+        if date_xml is None:
+            date_xml = article_meta.find("./pub-date")
+        if date_xml is not None:
+            try:
+                published_date = datetime(
+                    int(date_xml.findtext("year", "")),
+                    int(date_xml.findtext("month", "1")),
+                    int(date_xml.findtext("day", "1")),
+                )
+            except ValueError:
+                pass
+
+        authors = []
+        for name in article_meta.xpath("./contrib-group/contrib[@contrib-type='author']/name"):
+            author = " ".join(part for part in (name.findtext("given-names"), name.findtext("surname")) if part)
+            if author:
+                authors.append(author)
+
+        articles[pmcid] = {
+            "title": extract_text(article_meta.find("./title-group/article-title"), allow_none=True) or "",
+            "abstract": _get_abstract(article_meta),
+            "journal": extract_text(
+                article_xml.find("./front/journal-meta/journal-title-group/journal-title"), allow_none=True
+            )
+            or "",
+            "issn": article_xml.xpath("./front/journal-meta/issn/text()"),
+            "authors": authors,
+            "doi": article_meta.findtext("./article-id[@pub-id-type='doi']") or "",
+            "pmid": article_meta.findtext("./article-id[@pub-id-type='pmid']") or "",
+            "type": article_meta.findtext("./article-categories/subj-group/subject")
+            or article_xml.get("article-type", ""),
+            "publishedDate": published_date,
+        }
+
+    return articles
+
+
+def _get_abstract(article_meta: ElementType) -> str:
+    parts = []
+    for abstract in article_meta.findall("abstract"):
+        for element in abstract.xpath("./p | ./sec"):
+            label = ""
+            paragraphs = [element]
+            if element.tag == "sec":
+                label = extract_text(element.find("title"), allow_none=True) or ""
+                paragraphs = element.xpath(".//p")
+            text = " ".join(filter(None, (extract_text(p, allow_none=True) for p in paragraphs)))
+            if text:
+                parts.append(f"{label}: {text}" if label else text)
+    return " ".join(parts)
 
 
 def _https_url(url: str) -> str:

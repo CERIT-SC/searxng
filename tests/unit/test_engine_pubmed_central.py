@@ -17,26 +17,34 @@ class PubMedCentralEngineTests(SearxTestCase):
         background = " ".join(f"Sentence {index} provides additional background detail." for index in range(60))
         background += " The complete abstract ends here."
         efetch_xml = f"""
-            <PubmedArticleSet>
-              <PubmedArticle>
-                <MedlineCitation>
-                  <PMID>123</PMID>
-                  <Article>
-                    <Journal><Title>Journal</Title><ISSN>1234-5678</ISSN></Journal>
-                    <ArticleTitle>Article title</ArticleTitle>
-                    <Abstract>
-                      <AbstractText Label="BACKGROUND">{background}</AbstractText>
-                      <AbstractText Label="SUMMARY">A labelled summary.</AbstractText>
-                    </Abstract>
-                    <PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList>
-                    <ArticleDate><Year>2023</Year><Month>02</Month><Day>01</Day></ArticleDate>
-                  </Article>
-                </MedlineCitation>
-                <PubmedData>
-                  <ArticleIdList><ArticleId IdType="pmc">PMC12503546</ArticleId></ArticleIdList>
-                </PubmedData>
-              </PubmedArticle>
-            </PubmedArticleSet>
+            <pmc-articleset>
+              <article article-type="research-article">
+                <front>
+                  <journal-meta>
+                    <journal-title-group><journal-title>Journal</journal-title></journal-title-group>
+                    <issn pub-type="epub">1234-5678</issn>
+                  </journal-meta>
+                  <article-meta>
+                    <article-id pub-id-type="pmcid">PMC12503546</article-id>
+                    <article-id pub-id-type="pmid">123</article-id>
+                    <article-id pub-id-type="doi">10.1000/test</article-id>
+                    <article-categories><subj-group><subject>Journal Article</subject></subj-group></article-categories>
+                    <title-group><article-title>Article title</article-title></title-group>
+                    <contrib-group>
+                      <contrib contrib-type="author">
+                        <name><given-names>Jane</given-names><surname>Doe</surname></name>
+                      </contrib>
+                    </contrib-group>
+                    <pub-date pub-type="ppub"><day>02</day><month>02</month><year>2024</year></pub-date>
+                    <pub-date pub-type="epub"><day>01</day><month>02</month><year>2023</year></pub-date>
+                    <abstract>
+                      <sec><title>BACKGROUND</title><p>{background}</p></sec>
+                      <sec><title>SUMMARY</title><p>A labelled summary.</p></sec>
+                    </abstract>
+                  </article-meta>
+                </front>
+              </article>
+            </pmc-articleset>
             """
         search_resp = mock.Mock()
         search_resp.json.return_value = {"esearchresult": {"idlist": ["12503546"]}}
@@ -69,6 +77,9 @@ class PubMedCentralEngineTests(SearxTestCase):
         self.assertEqual(paper.abstract, expected)
         self.assertTrue(paper.abstract.endswith("SUMMARY: A labelled summary."))
         self.assertEqual(paper.content, "")
+        self.assertEqual(paper.title, "Article title")
+        self.assertEqual(paper.authors, ["Jane Doe"])
+        self.assertEqual(paper.doi, "10.1000/test")
         self.assertEqual(paper.pmid, "123")
         self.assertEqual(paper.issn, ["1234-5678"])
         self.assertEqual(paper.journal, "Journal")
@@ -112,14 +123,16 @@ class PubMedCentralEngineTests(SearxTestCase):
 
     @mock.patch.object(pubmed_central, "get")
     def test_eutils_requests_include_api_key(self, get_mock):
-        get_mock.return_value = mock.Mock(content=b"<PubmedArticleSet />")
+        get_mock.return_value = mock.Mock(content=b"<pmc-articleset />")
         params = {"pageno": 1}
 
         with mock.patch.object(pubmed_central, "api_key", "test key"):
             pubmed_central.request("cancer", params)  # pyright: ignore[reportArgumentType]
-            pubmed_central._get_pubmed_articles({"PMC123.1": {"pmid": 123}})
+            pubmed_central._get_eutils_metadata(["PMC123"])
 
         esearch_query = parse_qs(urlparse(params["url"]).query)
         efetch_query = parse_qs(urlparse(get_mock.call_args.args[0]).query)
         self.assertEqual(esearch_query["api_key"], ["test key"])
+        self.assertEqual(efetch_query["db"], ["pmc"])
+        self.assertEqual(efetch_query["id"], ["123"])
         self.assertEqual(efetch_query["api_key"], ["test key"])
