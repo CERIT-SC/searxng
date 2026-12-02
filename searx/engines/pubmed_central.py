@@ -3,13 +3,12 @@
 sciences literature.  This engine searches PMC and links directly to the
 plain-text articles in the `PMC Article Datasets on AWS`_.
 
-Only articles available for automated retrieval are returned.  The main link
-is the PMC article page, with TXT, XML and PDF links to the article's S3
-artifacts.  A non-manuscript version is preferred when multiple versions are
-available.  The ``Supplements and figures`` section links directly to the files in
-the article's ``media_urls`` metadata.  The license comes from the selected
-version's metadata.  Abstract, journal and publication type come from PMC's
-JATS XML.
+The main link is the PMC article page.  Abstract, journal, publication type
+and license come from PMC's JATS metadata when available, including when no
+S3 artifacts exist.  S3 object listings provide optional TXT, XML and PDF links
+from the lowest version containing TXT, plus that version's supplements and
+figures as media links.  No S3 metadata or article files are downloaded to
+generate these links.
 
 .. _PubMed Central: https://pmc.ncbi.nlm.nih.gov/
 .. _PMC Article Datasets on AWS: https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/
@@ -32,7 +31,7 @@ Implementations
 import typing as t
 
 from datetime import datetime
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from lxml import etree
 
@@ -64,7 +63,6 @@ api_key: str = ""
 
 eutils_api = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 s3_url = "https://pmc-oa-opendata.s3.amazonaws.com"
-s3_prefix = "s3://pmc-oa-opendata/"
 
 
 def request(query: str, params: "OnlineParams") -> None:
@@ -86,103 +84,82 @@ def response(resp: SXNG_Response) -> EngineResults:
     res = EngineResults()
     search_result = resp.json().get("esearchresult", {})
 
-    pmcids_without_prefix = search_result.get("idlist", [])
-    if not pmcids_without_prefix:
+    pmcids = search_result.get("idlist", [])
+    if not pmcids:
         return res
-    pmcids_with_prefix = [f"PMC{pmcid}" for pmcid in pmcids_without_prefix]
 
-    s3_article_versions = _discover_s3_article_versions(pmcids_with_prefix)
-    s3_metadata = _get_s3_metadata(version for items in s3_article_versions.values() for version in items)
-    eutils_metadata = _get_eutils_metadata(pmcids_without_prefix)
+    s3_metadata = _get_s3_metadata(pmcids)
+    eutils_metadata = _get_eutils_metadata(pmcids)
 
-
-    for pmcid_with_prefix in pmcids_with_prefix:
-        s3_items = [s3_metadata[version] for version in s3_article_versions.get(pmcid_with_prefix, []) if version in s3_metadata]
-        if not s3_items:
+    for pmcid in pmcids:
+        eutils_item = eutils_metadata.get(pmcid)
+        if not eutils_item:
             continue
 
-        s3_item = _select_article_version_in_s3(s3_items)
-
-        eutils_item = eutils_metadata.get(pmcid_with_prefix, {})
-        pmc_url = f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid_with_prefix}/"
+        s3_item = s3_metadata.get(pmcid, {})
         res.add(
             res.types.Paper(
-                url=pmc_url,
-                title=eutils_item.get("title") or s3_item.get("title", ""),
+                url=f"https://pmc.ncbi.nlm.nih.gov/articles/PMC{pmcid}/",
+                title=eutils_item.get("title", ""),
                 abstract=eutils_item.get("abstract", ""),
                 journal=eutils_item.get("journal", ""),
                 issn=eutils_item.get("issn", []),
                 authors=eutils_item.get("authors", []),
-                doi=eutils_item.get("doi") or s3_item.get("doi", ""),
-                license=s3_item.get("license_code") or "",
-                pmid=str(eutils_item.get("pmid") or s3_item.get("pmid") or ""),
-                pmcid=pmcid_with_prefix,
-                media_urls=[_https_url(url) for url in s3_item.get("media_urls", [])],
-                txt_url=_https_url(s3_item.get("text_url", "")),
-                xml_url=_https_url(s3_item.get("xml_url", "")),
-                pdf_url=_https_url(s3_item.get("pdf_url", "")),
+                doi=eutils_item.get("doi", ""),
+                license=eutils_item.get("license", ""),
+                pmid=eutils_item.get("pmid", ""),
+                pmcid=f"PMC{pmcid}",
                 type=eutils_item.get("type", ""),
-                publishedDate=eutils_item.get("publishedDate"),
+                publishedDate=eutils_item.get("publishedDate", ""),
+                media_urls=s3_item.get("media_urls", []),
+                txt_url=s3_item.get("txt_url", ""),
+                xml_url=s3_item.get("xml_url", ""),
+                pdf_url=s3_item.get("pdf_url", ""),
             )
         )
 
     return res
 
 
-def _select_article_version_in_s3(items: list[dict[str, t.Any]]) -> dict[str, t.Any]:
-    """Return one version per PMCID, preferring published articles over manuscripts."""
-    return max(items, key=lambda item: (not item.get("is_manuscript"), int(item["version"])))
+def _get_s3_metadata(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
+    """List full-text and media artifacts in parallel, keyed by numeric PMC ID."""
+    urls = {pmcid: f"{s3_url}/?{urlencode({'list-type': '2', 'prefix': f'PMC{pmcid}.'})}" for pmcid in pmcids}
+    responses = multi_requests([Request.get(url) for url in urls.values()])
+    items: dict[str, dict[str, t.Any]] = {}
 
-
-def _discover_s3_article_versions(pmcids: list[str]) -> dict[str, list[str]]:
-    """Find article versions in S3; version 1 is not always available."""
-    urls = {
-        pmcid: f"{s3_url}/?{urlencode({'list-type': '2', 'prefix': f'{pmcid}.', 'delimiter': '/'})}" for pmcid in pmcids
-    }
-    responses = _get_many(list(urls.values()))
-    versions: dict[str, list[str]] = {}
-
-    for pmcid, url in urls.items():
-        if url not in responses:
+    for pmcid, response in zip(urls, responses, strict=True):
+        if isinstance(response, Exception) or not response.ok:
             continue
-        root = etree.XML(responses[url].content)
-        prefixes = root.xpath("//*[local-name()='CommonPrefixes']/*[local-name()='Prefix']/text()")
-        versions[pmcid] = [
-            prefix.strip("/")
-            for prefix in prefixes
-            if prefix.startswith(f"{pmcid}.") and prefix.strip("/").rsplit(".", 1)[-1].isdigit()
-        ]
+        root = etree.XML(response.content)
+        keys = root.xpath("//*[local-name()='Contents']/*[local-name()='Key']/text()")
+        versions: dict[str, dict[str, t.Any]] = {}
 
-    return versions
+        for key in keys:
+            version, separator, filename = key.partition("/")
+            if not separator or not version.startswith(f"PMC{pmcid}."):
+                continue
+            if not version.rsplit(".", 1)[-1].isdigit():
+                continue
 
+            item = versions.setdefault(version, {})
+            url = f"{s3_url}/{quote(key, safe='/')}"
+            extension = filename.rsplit(".", 1)[-1]
+            if extension in {"txt", "xml", "pdf"} and filename == f"{version}.{extension}":
+                item[f"{extension}_url"] = url
+            elif filename != f"{version}.json":
+                item.setdefault("media_urls", []).append(url)
 
-def _get_s3_metadata(versions: t.Iterable[str]) -> dict[str, dict[str, t.Any]]:
-    """Get metadata for each version from S3."""
-    urls = {version: f"{s3_url}/metadata/{version}.json" for version in versions}
-    responses = _get_many(list(urls.values()))
-    metadata = {}
-    for version, url in urls.items():
-        if url not in responses:
-            continue
-        item = responses[url].json()
-        if item.get("text_url"):
-            metadata[version] = item
-    return metadata
+        for version in sorted(versions, key=lambda value: int(value.rsplit(".", 1)[1])):
+            if "txt_url" in versions[version]:
+                items[pmcid] = versions[version]
+                break
 
-
-def _get_many(urls: list[str]) -> dict[str, SXNG_Response]:
-    """Perform multiple requests in parallel and return a mapping of URL to response."""
-    responses = multi_requests([Request.get(url) for url in urls])
-    return {
-        url: response
-        for url, response in zip(urls, responses, strict=True)
-        if not isinstance(response, Exception) and response.ok
-    }
+    return items
 
 
-def _get_eutils_metadata(pmcids_without_prefix: t.Iterable[str]) -> dict[str, dict[str, t.Any]]:
-    """Get article metadata directly from PMC's JATS XML, keyed by PMCID."""
-    args = {"db": "pmc", "id": ",".join(pmcids_without_prefix), "retmode": "xml"}
+def _get_eutils_metadata(pmcids: t.Iterable[str]) -> dict[str, dict[str, t.Any]]:
+    """Get JATS metadata for numeric PMC IDs, also keyed by numeric PMC ID."""
+    args = {"db": "pmc", "id": ",".join(pmcids), "retmode": "xml"}
     if api_key:
         args["api_key"] = api_key
     efetch_resp = get(f"{eutils_api}/efetch.fcgi?{urlencode(args)}")
@@ -192,10 +169,15 @@ def _get_eutils_metadata(pmcids_without_prefix: t.Iterable[str]) -> dict[str, di
         article_meta = article_xml.find("./front/article-meta")
         if article_meta is None:
             continue
-        pmcid = article_meta.findtext("./article-id[@pub-id-type='pmcid']") or ""
-        if not pmcid:
+        full_pmcid = article_meta.findtext("./article-id[@pub-id-type='pmcid']") or ""
+        if not full_pmcid:
             continue
+        pmcid = full_pmcid.removeprefix("PMC")
 
+        license_code = next(
+            iter(article_meta.xpath("./custom-meta-group/custom-meta[meta-name='pmc-license-ref']/meta-value/text()")),
+            "",
+        )
         published_date = None
         date_xml = article_meta.find("./pub-date[@pub-type='epub']")
         if date_xml is None:
@@ -227,6 +209,7 @@ def _get_eutils_metadata(pmcids_without_prefix: t.Iterable[str]) -> dict[str, di
             "authors": authors,
             "doi": article_meta.findtext("./article-id[@pub-id-type='doi']") or "",
             "pmid": article_meta.findtext("./article-id[@pub-id-type='pmid']") or "",
+            "license": license_code,
             "type": article_meta.findtext("./article-categories/subj-group/subject")
             or article_xml.get("article-type", ""),
             "publishedDate": published_date,
@@ -248,10 +231,3 @@ def _get_abstract(article_meta: ElementType) -> str:
             if text:
                 parts.append(f"{label}: {text}" if label else text)
     return " ".join(parts)
-
-
-def _https_url(url: str) -> str:
-    """Convert S3 URL to HTTPS URL."""
-    if not url.startswith(s3_prefix):
-        return ""
-    return f"{s3_url}/{url[len(s3_prefix):]}"
