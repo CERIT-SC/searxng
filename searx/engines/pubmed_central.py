@@ -122,7 +122,7 @@ def response(resp: SXNG_Response) -> EngineResults:
 
 
 def _get_s3_metadata(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
-    """List full-text and media artifacts in parallel, keyed by numeric PMC ID."""
+    """List full-text and media urls, keyed by PMC ID."""
     urls = {pmcid: f"{s3_url}/?{urlencode({'list-type': '2', 'prefix': f'PMC{pmcid}.'})}" for pmcid in pmcids}
     responses = multi_requests([Request.get(url) for url in urls.values()])
     items: dict[str, dict[str, t.Any]] = {}
@@ -158,12 +158,12 @@ def _get_s3_metadata(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
 
 
 def _get_eutils_metadata(pmcids: t.Iterable[str]) -> dict[str, dict[str, t.Any]]:
-    """Get JATS metadata for numeric PMC IDs, also keyed by numeric PMC ID."""
+    """Get PMC publication metadata, keyed by PMC ID."""
     args = {"db": "pmc", "id": ",".join(pmcids), "retmode": "xml"}
     if api_key:
         args["api_key"] = api_key
     efetch_resp = get(f"{eutils_api}/efetch.fcgi?{urlencode(args)}")
-    articles = {}
+    eutils_metadata = {}
 
     for article_xml in etree.XML(efetch_resp.content).xpath("/pmc-articleset/article"):
         article_meta = article_xml.find("./front/article-meta")
@@ -178,27 +178,7 @@ def _get_eutils_metadata(pmcids: t.Iterable[str]) -> dict[str, dict[str, t.Any]]
             iter(article_meta.xpath("./custom-meta-group/custom-meta[meta-name='pmc-license-ref']/meta-value/text()")),
             "",
         )
-        published_date = None
-        date_xml = article_meta.find("./pub-date[@pub-type='epub']")
-        if date_xml is None:
-            date_xml = article_meta.find("./pub-date")
-        if date_xml is not None:
-            try:
-                published_date = datetime(
-                    int(date_xml.findtext("year", "")),
-                    int(date_xml.findtext("month", "1")),
-                    int(date_xml.findtext("day", "1")),
-                )
-            except ValueError:
-                pass
-
-        authors = []
-        for name in article_meta.xpath("./contrib-group/contrib[@contrib-type='author']/name"):
-            author = " ".join(part for part in (name.findtext("given-names"), name.findtext("surname")) if part)
-            if author:
-                authors.append(author)
-
-        articles[pmcid] = {
+        eutils_metadata[pmcid] = {
             "title": extract_text(article_meta.find("./title-group/article-title"), allow_none=True) or "",
             "abstract": _get_abstract(article_meta),
             "journal": extract_text(
@@ -206,19 +186,20 @@ def _get_eutils_metadata(pmcids: t.Iterable[str]) -> dict[str, dict[str, t.Any]]
             )
             or "",
             "issn": article_xml.xpath("./front/journal-meta/issn/text()"),
-            "authors": authors,
+            "authors": _get_authors(article_meta),
             "doi": article_meta.findtext("./article-id[@pub-id-type='doi']") or "",
             "pmid": article_meta.findtext("./article-id[@pub-id-type='pmid']") or "",
             "license": license_code,
             "type": article_meta.findtext("./article-categories/subj-group/subject")
             or article_xml.get("article-type", ""),
-            "publishedDate": published_date,
+            "publishedDate": _get_publication_date(article_meta),
         }
 
-    return articles
+    return eutils_metadata
 
 
 def _get_abstract(article_meta: ElementType) -> str:
+    """Extract the abstract text from the article metadata, including section titles if present."""
     parts = []
     for abstract in article_meta.findall("abstract"):
         for element in abstract.xpath("./p | ./sec"):
@@ -231,3 +212,27 @@ def _get_abstract(article_meta: ElementType) -> str:
             if text:
                 parts.append(f"{label}: {text}" if label else text)
     return " ".join(parts)
+
+
+def _get_publication_date(article_meta: ElementType) -> datetime | None:
+    """Extract the publication date from the article metadata."""
+    if date_xml := article_meta.find("./pub-date[@pub-type='epub']"):
+        try:
+            return datetime(
+                int(date_xml.findtext("year", "")),
+                int(date_xml.findtext("month", "1")),
+                int(date_xml.findtext("day", "1")),
+            )
+        except ValueError:
+            return None
+    return None
+
+
+def _get_authors(article_meta: ElementType) -> list[str]:
+    """Extract the list of authors from the article metadata."""
+    authors = []
+    for name in article_meta.xpath("./contrib-group/contrib[@contrib-type='author']/name"):
+        author = " ".join(part for part in (name.findtext("given-names"), name.findtext("surname")) if part)
+        if author:
+            authors.append(author)
+    return authors
