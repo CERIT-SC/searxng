@@ -1,17 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """`PubMed Central`_ (PMC) is a free full-text archive of biomedical and life
-sciences literature.  This engine searches PMC and links directly to the
-plain-text articles in the `PMC Article Datasets on AWS`_.
-
-The main link is the PMC article page.  Abstract, journal, publication type
-and license come from PMC's JATS metadata when available, including when no
-S3 artifacts exist.  S3 object listings provide optional TXT, XML and PDF links
-from the lowest version containing TXT, plus that version's supplements and
-figures as media links.  No S3 metadata or article files are downloaded to
-generate these links.
+sciences literature.  Article metadata is provided, with links to parsed full
+text, PDF, XML, supplements and images when available.
 
 .. _PubMed Central: https://pmc.ncbi.nlm.nih.gov/
-.. _PMC Article Datasets on AWS: https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/
 
 Configuration
 =============
