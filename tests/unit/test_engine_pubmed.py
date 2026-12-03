@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # pylint: disable=missing-module-docstring,missing-class-docstring
 
+import typing as t
+
 from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
 import mock
 
 from searx.engines import pubmed
+from searx.result_types import Paper
 from tests import SearxTestCase
 
 
-def _response(articles: str):
+def _response(articles: str) -> list[Paper]:
     xml = f"<PubmedArticleSet>{articles}</PubmedArticleSet>"
-    return pubmed.response(mock.Mock(content=xml.encode()))
+    return t.cast(list[Paper], pubmed.response(mock.Mock(content=xml.encode())))
 
 
 class PubMedEngineTests(SearxTestCase):
-    def test_response_preserves_structured_article_metadata(self):
+    def test_response_metadata(self):
         results = _response("""
             <PubmedArticle>
               <MedlineCitation>
@@ -63,7 +66,7 @@ class PubMedEngineTests(SearxTestCase):
         self.assertEqual(paper.type, "Randomized Controlled Trial, Journal Article")
         self.assertEqual(paper.publishedDate, datetime(2023, 2, 1))
 
-    def test_complete_abstract_is_not_truncated(self):
+    def test_complete_abstract(self):
         background = " ".join(f"Sentence {index} provides additional background detail." for index in range(60))
         results = _response(f"""
             <PubmedArticle>
@@ -88,7 +91,7 @@ class PubMedEngineTests(SearxTestCase):
         self.assertEqual(paper.abstract, expected)
         self.assertEqual(paper.content, "")
 
-    def test_response_without_pubmed_data_or_issn(self):
+    def test_missing_metadata(self):
         results = _response("""
             <PubmedArticle>
               <MedlineCitation>
@@ -107,9 +110,9 @@ class PubMedEngineTests(SearxTestCase):
         self.assertEqual(results[0].pmcid, "")
 
     @mock.patch.object(pubmed, "get")
-    def test_request_without_pmids_skips_efetch(self, get_mock):
+    def test_request_without_pmids(self, get_mock):
         get_mock.return_value = mock.Mock(content=b"<eSearchResult><IdList /></eSearchResult>")
-        params = {"pageno": 1}
+        params: dict[str, t.Any] = {"pageno": 1}
 
         pubmed.request("no matches", params)  # pyright: ignore[reportArgumentType]
 
@@ -119,9 +122,9 @@ class PubMedEngineTests(SearxTestCase):
         self.assertNotIn("api_key", esearch_query)
 
     @mock.patch.object(pubmed, "get")
-    def test_request_adds_api_key_to_eutils_requests(self, get_mock):
+    def test_request_api_key(self, get_mock):
         get_mock.return_value = mock.Mock(content=b"<eSearchResult><IdList><Id>123</Id></IdList></eSearchResult>")
-        params = {"pageno": 1}
+        params: dict[str, t.Any] = {"pageno": 1}
 
         with mock.patch.object(pubmed, "api_key", "test key"):
             pubmed.request("cancer", params)  # pyright: ignore[reportArgumentType]

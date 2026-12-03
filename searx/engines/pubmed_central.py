@@ -22,12 +22,14 @@ Implementations
 
 import typing as t
 
+from collections.abc import Iterable
 from datetime import datetime
 from urllib.parse import quote, urlencode
 
 from lxml import etree
 
-from searx.network import Request, SXNG_Response, get, multi_requests
+from searx.extended_types import SXNG_Response
+from searx.network import Request, get, multi_requests
 from searx.result_types import EngineResults
 from searx.utils import ElementType, extract_text
 
@@ -119,10 +121,10 @@ def _get_s3_metadata(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
     responses = multi_requests([Request.get(url) for url in urls.values()])
     items: dict[str, dict[str, t.Any]] = {}
 
-    for pmcid, response in zip(urls, responses, strict=True):
-        if isinstance(response, Exception) or not response.ok:
+    for pmcid, s3_response in zip(urls, responses, strict=True):
+        if isinstance(s3_response, Exception) or not s3_response.ok:
             continue
-        root = etree.XML(response.content)
+        root = etree.XML(s3_response.content)
         keys = root.xpath("//*[local-name()='Contents']/*[local-name()='Key']/text()")
         versions: dict[str, dict[str, t.Any]] = {}
 
@@ -149,13 +151,13 @@ def _get_s3_metadata(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
     return items
 
 
-def _get_eutils_metadata(pmcids: t.Iterable[str]) -> dict[str, dict[str, t.Any]]:
+def _get_eutils_metadata(pmcids: Iterable[str]) -> dict[str, dict[str, t.Any]]:
     """Get PMC publication metadata, keyed by PMC ID."""
     args = {"db": "pmc", "id": ",".join(pmcids), "retmode": "xml"}
     if api_key:
         args["api_key"] = api_key
     efetch_resp = get(f"{eutils_api}/efetch.fcgi?{urlencode(args)}")
-    eutils_metadata = {}
+    eutils_metadata: dict[str, dict[str, t.Any]] = {}
 
     for article_xml in etree.XML(efetch_resp.content).xpath("/pmc-articleset/article"):
         article_meta = article_xml.find("./front/article-meta")
@@ -192,7 +194,7 @@ def _get_eutils_metadata(pmcids: t.Iterable[str]) -> dict[str, dict[str, t.Any]]
 
 def _get_abstract(article_meta: ElementType) -> str:
     """Extract the abstract text from the article metadata, including section titles if present."""
-    parts = []
+    parts: list[str] = []
     for abstract in article_meta.findall("abstract"):
         for element in abstract.xpath("./p | ./sec"):
             label = ""
@@ -208,7 +210,8 @@ def _get_abstract(article_meta: ElementType) -> str:
 
 def _get_publication_date(article_meta: ElementType) -> datetime | None:
     """Extract the publication date from the article metadata."""
-    if date_xml := article_meta.find("./pub-date[@pub-type='epub']"):
+    date_xml = article_meta.find("./pub-date[@pub-type='epub']")
+    if date_xml is not None:
         try:
             return datetime(
                 int(date_xml.findtext("year", "")),
@@ -222,7 +225,7 @@ def _get_publication_date(article_meta: ElementType) -> datetime | None:
 
 def _get_authors(article_meta: ElementType) -> list[str]:
     """Extract the list of authors from the article metadata."""
-    authors = []
+    authors: list[str] = []
     for name in article_meta.xpath("./contrib-group/contrib[@contrib-type='author']/name"):
         author = " ".join(part for part in (name.findtext("given-names"), name.findtext("surname")) if part)
         if author:

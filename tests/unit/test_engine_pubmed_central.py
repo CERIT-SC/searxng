@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # pylint: disable=missing-module-docstring,missing-class-docstring
 
+import typing as t
+
 from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
 import mock
 
 from searx.engines import pubmed_central
+from searx.result_types import Paper
 from tests import SearxTestCase
 
 
@@ -71,7 +74,7 @@ class PubMedCentralEngineTests(SearxTestCase):
             ),
             mock.patch.object(pubmed_central, "get", return_value=mock.Mock(content=efetch_xml.encode())),
         ):
-            results = pubmed_central.response(search_resp)
+            results = t.cast(list[Paper], pubmed_central.response(search_resp))
 
         self.assertEqual(len(results), 1)
         paper = results[0]
@@ -101,7 +104,7 @@ class PubMedCentralEngineTests(SearxTestCase):
             ],
         )
 
-    def test_result_without_s3_artifacts(self):
+    def test_result_without_s3(self):
         search_resp = mock.Mock()
         search_resp.json.return_value = {"esearchresult": {"idlist": ["123"]}}
         metadata = {"123": {"title": "Article without S3 artifacts", "abstract": "Abstract from PMC."}}
@@ -110,7 +113,7 @@ class PubMedCentralEngineTests(SearxTestCase):
             mock.patch.object(pubmed_central, "_get_s3_metadata", return_value={}),
             mock.patch.object(pubmed_central, "_get_eutils_metadata", return_value=metadata),
         ):
-            results = pubmed_central.response(search_resp)
+            results = t.cast(list[Paper], pubmed_central.response(search_resp))
 
         self.assertEqual(len(results), 1)
         paper = results[0]
@@ -135,7 +138,7 @@ class PubMedCentralEngineTests(SearxTestCase):
             """
         multi_requests_mock.return_value = [response]
 
-        artifacts = pubmed_central._get_s3_metadata(["123"])
+        artifacts = pubmed_central._get_s3_metadata(["123"])  # pylint: disable=protected-access
 
         self.assertEqual(
             artifacts,
@@ -152,13 +155,13 @@ class PubMedCentralEngineTests(SearxTestCase):
         )
 
     @mock.patch.object(pubmed_central, "get")
-    def test_eutils_requests_include_api_key(self, get_mock):
+    def test_eutils_api_key(self, get_mock):
         get_mock.return_value = mock.Mock(content=b"<pmc-articleset />")
-        params = {"pageno": 1}
+        params: dict[str, t.Any] = {"pageno": 1}
 
         with mock.patch.object(pubmed_central, "api_key", "test key"):
             pubmed_central.request("cancer", params)  # pyright: ignore[reportArgumentType]
-            pubmed_central._get_eutils_metadata(["123"])
+            pubmed_central._get_eutils_metadata(["123"])  # pylint: disable=protected-access
 
         esearch_query = parse_qs(urlparse(params["url"]).query)
         efetch_query = parse_qs(urlparse(get_mock.call_args.args[0]).query)

@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # pylint: disable=missing-module-docstring,missing-class-docstring
 
+import typing as t
+
 from datetime import datetime
 
 import mock
 
 from searx.engines import europepmc
+from searx.result_types import Paper
 from tests import SearxTestCase
 
 
@@ -21,11 +24,11 @@ class EuropePMCEngineTests(SearxTestCase):
             }
         }
 
-        results = europepmc.response(response)
+        results = t.cast(list[Paper], europepmc.response(response))
 
         self.assertEqual([paper.pmid for paper in results], ["17299597", ""])
 
-    def test_response_preserves_structured_article_metadata(self):
+    def test_response_metadata(self):
         response = mock.Mock()
         response.json.return_value = {
             "resultList": {
@@ -67,7 +70,7 @@ class EuropePMCEngineTests(SearxTestCase):
             }
         }
 
-        results = europepmc.response(response)
+        results = t.cast(list[Paper], europepmc.response(response))
 
         self.assertEqual(len(results), 1)
         paper = results[0]
@@ -85,11 +88,11 @@ class EuropePMCEngineTests(SearxTestCase):
         self.assertEqual(paper.publishedDate, datetime(2023, 2, 1))
         self.assertEqual(paper.pdf_url, "https://example.org/open-access.pdf")
 
-    def test_response_without_optional_metadata(self):
+    def test_missing_metadata(self):
         response = mock.Mock()
         response.json.return_value = {"resultList": {"result": [{"source": "MED", "id": "123", "title": "Title"}]}}
 
-        results = europepmc.response(response)
+        results = t.cast(list[Paper], europepmc.response(response))
 
         self.assertEqual(len(results), 1)
         paper = results[0]
