@@ -300,10 +300,10 @@ engines:
     disabled: false
 
   - name: pubmed
-    api_key: {{ .Values.searxng.ncbiApiKey | quote }}
+    api_key: {{ .Values.searxng.ncbiApiKey | default "" | quote }}
 
   - name: pubmed central
-    api_key: {{ .Values.searxng.ncbiApiKey | quote }}
+    api_key: {{ .Values.searxng.ncbiApiKey | default "" | quote }}
 
   - name: startpage
     inactive: false
