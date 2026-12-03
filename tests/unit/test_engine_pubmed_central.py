@@ -82,7 +82,11 @@ class PubMedCentralEngineTests(SearxTestCase):
         self.assertGreater(len(expected), 500)
         self.assertEqual(paper.abstract, expected)
         self.assertTrue(paper.abstract.endswith("SUMMARY: A labelled summary."))
-        self.assertEqual(paper.content, "")
+
+        paper.normalize_result_fields()
+
+        self.assertTrue(paper.content)
+        self.assertLess(len(paper.content), len(paper.abstract))
         self.assertEqual(paper.title, "Article title")
         self.assertEqual(paper.authors, ["Jane Doe"])
         self.assertEqual(paper.doi, "10.1000/test")

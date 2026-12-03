@@ -111,6 +111,8 @@ class Paper(MainResult, kw_only=True):
     """URL to full article, HTML version"""
 
     def __post_init__(self):
+        if not self.content:
+            self.content = self.abstract
         super().__post_init__()
         if self.date_of_publication is None and self.publishedDate is not None:
             self.date_of_publication = DateTime(self.publishedDate)

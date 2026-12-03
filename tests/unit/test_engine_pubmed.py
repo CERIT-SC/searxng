@@ -89,7 +89,8 @@ class PubMedEngineTests(SearxTestCase):
         paper.normalize_result_fields()
 
         self.assertEqual(paper.abstract, expected)
-        self.assertEqual(paper.content, "")
+        self.assertTrue(paper.content)
+        self.assertLess(len(paper.content), len(paper.abstract))
 
     def test_missing_metadata(self):
         results = _response("""
