@@ -89,9 +89,6 @@ class Paper(MainResult, kw_only=True):
     pmcid: str = ""
     """PubMed Central identifier (like ``PMC1234567``)."""
 
-    pmc_url: str = ""
-    """URL to the full text in PubMed Central."""
-
     media_urls: list[str] = []
     """URLs to supplementary files and figures associated with the paper."""
 
