@@ -101,19 +101,13 @@ def response(resp: "SXNG_Response") -> EngineResults:
     all_results = json_resp.get("resultList", {}).get("result", [])
 
     for item in all_results:
-        source = item.get("source", "")
-        identifier = item.get("id", "")
-        url = f"{article_url}{source}/{identifier}" if source and identifier else ""
-        pmid = str(item.get("pmid", ""))
-        pmcid = item.get("pmcid", "")
 
-        journal_info: dict[str, t.Any] = item.get("journalInfo", {})
-        journal: dict[str, t.Any] = journal_info.get("journal", {})
+        journal: dict[str, t.Any] = item.get("journalInfo", {}).get("journal", {})
         issn = journal.get("issn", "")
 
         res.add(
             res.types.Paper(
-                url=url,
+                url=_get_url(item),
                 title=html_to_text(item.get("title", "")),
                 abstract=html_to_text(item.get("abstractText", "")),
                 journal=journal.get("title", ""),
@@ -121,8 +115,8 @@ def response(resp: "SXNG_Response") -> EngineResults:
                 authors=_get_authors(item),
                 doi=item.get("doi", ""),
                 license=(item.get("license") or "").upper(),
-                pmid=pmid,
-                pmcid=pmcid,
+                pmid=str(item.get("pmid", "")),
+                pmcid=item.get("pmcid", ""),
                 publishedDate=_get_published_date(item),
                 type=", ".join((item.get("pubTypeList", {})).get("pubType", [])),
                 pdf_url=_get_pdf_url(item),
@@ -130,6 +124,14 @@ def response(resp: "SXNG_Response") -> EngineResults:
         )
 
     return res
+
+
+def _get_url(item):
+    """Extract the URL of the article from the item."""
+    source = item.get("source", "")
+    identifier = item.get("id", "")
+    url = f"{article_url}{source}/{identifier}" if source and identifier else ""
+    return url
 
 
 def _get_authors(item: dict[str, t.Any]) -> list:
