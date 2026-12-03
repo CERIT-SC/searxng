@@ -55,6 +55,7 @@ class PubMedEngineTests(SearxTestCase):
         paper = results[0]
         self.assertEqual(paper.title, "Effect of in vivo H2O exposure")
         self.assertEqual(paper.abstract, "BACKGROUND: A complete background. RESULTS: A result with P < 0.05.")
+        self.assertEqual(paper.doi, "10.1000/test")
         self.assertEqual(paper.authors, ["Jane Doe"])
         self.assertEqual(paper.issn, ["1234-5678"])
         self.assertEqual(paper.pmid, "123")
