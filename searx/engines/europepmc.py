@@ -70,7 +70,7 @@ def _cache_key(query: str, page: int) -> str:
 
 def request(query: str, params: "OnlineParams") -> None:
     args = {
-        "query": f"({query}) AND OPEN_ACCESS:y",
+        "query": query,
         "format": "json",
         "resultType": "core",
         "pageSize": page_size,
