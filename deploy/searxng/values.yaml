@@ -30,6 +30,8 @@ networkPolicy:
 searxng:
   baseUrl: "/"
   secretKey: "secret"
+  # Optional NCBI API key shared by the PubMed and PubMed Central engines.
+  ncbiApiKey: ""
 
 resources:
   requests:
