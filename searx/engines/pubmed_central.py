@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """`PubMed Central`_ (PMC) is a free full-text archive of biomedical and life
-sciences literature.  Article metadata is provided, with links to parsed full
-text, PDF, XML, supplements and images when available.
+sciences literature.  Results include full text and supplementary files/figures
+from the Open Access subset on `AWS S3`_.  Metadata is retrieved with NCBI
+`E-utilities`_; an optional `API key`_ raises the request rate limit.
 
 .. _PubMed Central: https://pmc.ncbi.nlm.nih.gov/
-
-Article full text and media files are read from the PMC Open Access subset
-on `AWS S3`_.  An optional NCBI `API key`_ raises the E-utilities rate limit.
-
 .. _AWS S3: https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/
+.. _E-utilities: https://www.ncbi.nlm.nih.gov/books/NBK25501/
 .. _API key: https://support.nlm.nih.gov/kbArticle/?pn=KA-05317
 
 Configuration
