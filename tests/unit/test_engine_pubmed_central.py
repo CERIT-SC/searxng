@@ -59,7 +59,7 @@ class PubMedCentralEngineTests(SearxTestCase):
         with (
             mock.patch.object(
                 pubmed_central,
-                "_get_s3_metadata",
+                "_get_s3_items",
                 return_value={
                     "12503546": {
                         "txt_url": f"{pubmed_central.s3_url}/PMC12503546.2/PMC12503546.2.txt",
@@ -114,8 +114,8 @@ class PubMedCentralEngineTests(SearxTestCase):
         metadata = {"123": {"title": "Article without S3 artifacts", "abstract": "Abstract from PMC."}}
 
         with (
-            mock.patch.object(pubmed_central, "_get_s3_metadata", return_value={}),
-            mock.patch.object(pubmed_central, "_get_eutils_metadata", return_value=metadata),
+            mock.patch.object(pubmed_central, "_get_s3_items", return_value={}),
+            mock.patch.object(pubmed_central, "_get_eutils_items", return_value=metadata),
         ):
             results = t.cast(list[Paper], pubmed_central.response(search_resp))
 
@@ -142,7 +142,7 @@ class PubMedCentralEngineTests(SearxTestCase):
             """
         multi_requests_mock.return_value = [response]
 
-        artifacts = pubmed_central._get_s3_metadata(["123"])  # pylint: disable=protected-access
+        artifacts = pubmed_central._get_s3_items(["123"])  # pylint: disable=protected-access
 
         self.assertEqual(
             artifacts,
@@ -165,7 +165,7 @@ class PubMedCentralEngineTests(SearxTestCase):
 
         with mock.patch.object(pubmed_central, "api_key", "test key"):
             pubmed_central.request("cancer", params)  # pyright: ignore[reportArgumentType]
-            pubmed_central._get_eutils_metadata(["123"])  # pylint: disable=protected-access
+            pubmed_central._get_eutils_items(["123"])  # pylint: disable=protected-access
 
         esearch_query = parse_qs(urlparse(params["url"]).query)
         efetch_query = parse_qs(urlparse(get_mock.call_args.args[0]).query)

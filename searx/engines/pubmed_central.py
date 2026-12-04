@@ -41,8 +41,9 @@ about = {
     "website": "https://pmc.ncbi.nlm.nih.gov/",
     "wikidata_id": "Q229883",
     "official_api_documentation": {
-        "url": "https://www.ncbi.nlm.nih.gov/books/NBK25501/",
-        "comment": "Article files: https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/",
+        "eutils": "https://www.ncbi.nlm.nih.gov/books/NBK25501/",
+        "s3": "https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/",
+        "api_key": "https://support.nlm.nih.gov/kbArticle/?pn=KA-05317",
     },
     "use_official_api": True,
     "require_api_key": False,
@@ -55,15 +56,14 @@ page_size = 50
 api_key: str = ""
 """Optional NCBI API key used for E-utilities requests."""
 
-eutils_api = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+eutils_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 s3_url = "https://pmc-oa-opendata.s3.amazonaws.com"
 
 
 def request(query: str, params: "OnlineParams") -> None:
-    term = query
     args = {
         "db": "pmc",
-        "term": term,
+        "term": query,
         "retmode": "json",
         "retstart": (params["pageno"] - 1) * page_size,
         "retmax": page_size,
@@ -71,26 +71,24 @@ def request(query: str, params: "OnlineParams") -> None:
     }
     if api_key:
         args["api_key"] = api_key
-    params["url"] = f"{eutils_api}/esearch.fcgi?{urlencode(args)}"
+    params["url"] = f"{eutils_url}/esearch.fcgi?{urlencode(args)}"
 
 
 def response(resp: SXNG_Response) -> EngineResults:
     res = EngineResults()
-    search_result = resp.json().get("esearchresult", {})
-
-    pmcids = search_result.get("idlist", [])
+    pmcids = resp.json().get("esearchresult", {}).get("idlist", [])
     if not pmcids:
         return res
 
-    s3_metadata = _get_s3_metadata(pmcids)
-    eutils_metadata = _get_eutils_metadata(pmcids)
+    s3_items = _get_s3_items(pmcids)
+    eutils_items = _get_eutils_items(pmcids)
 
     for pmcid in pmcids:
-        eutils_item = eutils_metadata.get(pmcid)
+        eutils_item = eutils_items.get(pmcid)
         if not eutils_item:
             continue
 
-        s3_item = s3_metadata.get(pmcid, {})
+        s3_item = s3_items.get(pmcid, {})
         res.add(
             res.types.Paper(
                 url=f"https://pmc.ncbi.nlm.nih.gov/articles/PMC{pmcid}/",
@@ -115,48 +113,51 @@ def response(resp: SXNG_Response) -> EngineResults:
     return res
 
 
-def _get_s3_metadata(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
+def _get_s3_items(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
     """List full-text and media urls, keyed by PMC ID."""
     urls = {pmcid: f"{s3_url}/?{urlencode({'list-type': '2', 'prefix': f'PMC{pmcid}.'})}" for pmcid in pmcids}
     responses = multi_requests([Request.get(url) for url in urls.values()])
-    items: dict[str, dict[str, t.Any]] = {}
+    s3_items: dict[str, dict[str, t.Any]] = {}
 
     for pmcid, s3_response in zip(urls, responses, strict=True):
         if isinstance(s3_response, Exception) or not s3_response.ok:
             continue
-        root = etree.XML(s3_response.content)
-        keys = root.xpath("//*[local-name()='Contents']/*[local-name()='Key']/text()")
-        versions: dict[str, dict[str, t.Any]] = {}
+        if s3_item := _parse_s3_item(s3_response.content):
+            s3_items[pmcid] = s3_item
 
-        for key in keys:
-            version, separator, filename = key.partition("/")
-            if not separator or not version.startswith(f"PMC{pmcid}."):
-                continue
-            if not version.rsplit(".", 1)[-1].isdigit():
-                continue
-
-            item = versions.setdefault(version, {})
-            url = f"{s3_url}/{quote(key, safe='/')}"
-            extension = filename.rsplit(".", 1)[-1]
-            if extension in {"txt", "xml", "pdf"} and filename == f"{version}.{extension}":
-                item[f"{extension}_url"] = url
-            elif filename != f"{version}.json":
-                item.setdefault("media_urls", []).append(url)
-
-        for version in sorted(versions, key=lambda value: int(value.rsplit(".", 1)[1])):
-            if "txt_url" in versions[version]:
-                items[pmcid] = versions[version]
-                break
-
-    return items
+    return s3_items
 
 
-def _get_eutils_metadata(pmcids: Iterable[str]) -> dict[str, dict[str, t.Any]]:
+def _parse_s3_item(content: bytes) -> dict[str, t.Any]:
+    """Return artifacts from the lowest-numbered version containing plain text."""
+    keys = etree.XML(content).xpath("//*[local-name()='Contents']/*[local-name()='Key']/text()")
+    versions: dict[str, dict[str, t.Any]] = {}
+
+    for key in keys:
+        version, separator, filename = key.partition("/")
+        if not separator or not version.rsplit(".", 1)[-1].isdigit():
+            continue
+
+        s3_item = versions.setdefault(version, {})
+        url = f"{s3_url}/{quote(key, safe='/')}"
+        extension = filename.rsplit(".", 1)[-1]
+        if extension in {"txt", "xml", "pdf"} and filename == f"{version}.{extension}":
+            s3_item[f"{extension}_url"] = url
+        elif filename != f"{version}.json":
+            s3_item.setdefault("media_urls", []).append(url)
+
+    for version in sorted(versions, key=lambda value: int(value.rsplit(".", 1)[1])):
+        if "txt_url" in versions[version]:
+            return versions[version]
+    return {}
+
+
+def _get_eutils_items(pmcids: Iterable[str]) -> dict[str, dict[str, t.Any]]:
     """Get PMC publication metadata, keyed by PMC ID."""
     args = {"db": "pmc", "id": ",".join(pmcids), "retmode": "xml"}
     if api_key:
         args["api_key"] = api_key
-    efetch_resp = get(f"{eutils_api}/efetch.fcgi?{urlencode(args)}")
+    efetch_resp = get(f"{eutils_url}/efetch.fcgi?{urlencode(args)}")
     eutils_metadata: dict[str, dict[str, t.Any]] = {}
 
     for article_xml in etree.XML(efetch_resp.content).xpath("/pmc-articleset/article"):
@@ -195,39 +196,35 @@ def _get_eutils_metadata(pmcids: Iterable[str]) -> dict[str, dict[str, t.Any]]:
 def _get_abstract(article_meta: ElementType) -> str:
     """Extract the abstract text from the article metadata, including section titles if present."""
     parts: list[str] = []
-    for abstract in article_meta.findall("abstract"):
-        for element in abstract.xpath("./p | ./sec"):
-            label = ""
-            paragraphs = [element]
-            if element.tag == "sec":
-                label = extract_text(element.find("title"), allow_none=True) or ""
-                paragraphs = element.xpath(".//p")
-            text = " ".join(filter(None, (extract_text(p, allow_none=True) for p in paragraphs)))
-            if text:
-                parts.append(f"{label}: {text}" if label else text)
+    for element in article_meta.xpath("./abstract/p | ./abstract/sec"):
+        is_section = element.tag == "sec"
+        label = (extract_text(element.find("title"), allow_none=True) or "") if is_section else ""
+        paragraphs = element.xpath(".//p") if is_section else [element]
+        text = " ".join(filter(None, (extract_text(p, allow_none=True) for p in paragraphs)))
+        if text:
+            parts.append(f"{label}: {text}" if label else text)
     return " ".join(parts)
 
 
 def _get_publication_date(article_meta: ElementType) -> datetime | None:
     """Extract the publication date from the article metadata."""
     date_xml = article_meta.find("./pub-date[@pub-type='epub']")
-    if date_xml is not None:
-        try:
-            return datetime(
-                int(date_xml.findtext("year", "")),
-                int(date_xml.findtext("month", "1")),
-                int(date_xml.findtext("day", "1")),
-            )
-        except ValueError:
-            return None
-    return None
+    if date_xml is None:
+        return None
+    try:
+        return datetime(
+            int(date_xml.findtext("year", "")),
+            int(date_xml.findtext("month", "1")),
+            int(date_xml.findtext("day", "1")),
+        )
+    except ValueError:
+        return None
 
 
 def _get_authors(article_meta: ElementType) -> list[str]:
     """Extract the list of authors from the article metadata."""
     authors: list[str] = []
     for name in article_meta.xpath("./contrib-group/contrib[@contrib-type='author']/name"):
-        author = " ".join(part for part in (name.findtext("given-names"), name.findtext("surname")) if part)
-        if author:
+        if author := " ".join(part for part in (name.findtext("given-names"), name.findtext("surname")) if part):
             authors.append(author)
     return authors
