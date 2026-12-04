@@ -5,6 +5,12 @@ text, PDF, XML, supplements and images when available.
 
 .. _PubMed Central: https://pmc.ncbi.nlm.nih.gov/
 
+Article full text and media files are read from the PMC Open Access subset
+on `AWS S3`_.  An optional NCBI `API key`_ raises the E-utilities rate limit.
+
+.. _AWS S3: https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/
+.. _API key: https://support.nlm.nih.gov/kbArticle/?pn=KA-05317
+
 Configuration
 =============
 
@@ -21,30 +27,24 @@ Implementations
 """
 
 import typing as t
-
-from collections.abc import Iterable
 from datetime import datetime
 from urllib.parse import quote, urlencode
 
 from lxml import etree
 
-from searx.extended_types import SXNG_Response
 from searx.network import Request, get, multi_requests
 from searx.result_types import EngineResults
 from searx.utils import ElementType, extract_text
 
 if t.TYPE_CHECKING:
+    from searx.extended_types import SXNG_Response
     from searx.search.processors import OnlineParams
 
 
 about = {
     "website": "https://pmc.ncbi.nlm.nih.gov/",
     "wikidata_id": "Q229883",
-    "official_api_documentation": {
-        "eutils": "https://www.ncbi.nlm.nih.gov/books/NBK25501/",
-        "s3": "https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/",
-        "api_key": "https://support.nlm.nih.gov/kbArticle/?pn=KA-05317",
-    },
+    "official_api_documentation": "https://www.ncbi.nlm.nih.gov/books/NBK25501/",
     "use_official_api": True,
     "require_api_key": False,
     "results": "JSON",
@@ -74,7 +74,7 @@ def request(query: str, params: "OnlineParams") -> None:
     params["url"] = f"{eutils_url}/esearch.fcgi?{urlencode(args)}"
 
 
-def response(resp: SXNG_Response) -> EngineResults:
+def response(resp: "SXNG_Response") -> EngineResults:
     res = EngineResults()
     pmcids = resp.json().get("esearchresult", {}).get("idlist", [])
     if not pmcids:
@@ -102,7 +102,7 @@ def response(resp: SXNG_Response) -> EngineResults:
                 pmid=eutils_item.get("pmid", ""),
                 pmcid=f"PMC{pmcid}",
                 type=eutils_item.get("type", ""),
-                publishedDate=eutils_item.get("publishedDate", ""),
+                publishedDate=eutils_item.get("publishedDate"),
                 media_urls=s3_item.get("media_urls", []),
                 txt_url=s3_item.get("txt_url", ""),
                 xml_url=s3_item.get("xml_url", ""),
@@ -119,7 +119,7 @@ def _get_s3_items(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
     responses = multi_requests([Request.get(url) for url in urls.values()])
     s3_items: dict[str, dict[str, t.Any]] = {}
 
-    for pmcid, s3_response in zip(urls, responses, strict=True):
+    for pmcid, s3_response in zip(urls, responses):
         if isinstance(s3_response, Exception) or not s3_response.ok:
             continue
         if s3_item := _parse_s3_item(s3_response.content):
@@ -152,7 +152,7 @@ def _parse_s3_item(content: bytes) -> dict[str, t.Any]:
     return {}
 
 
-def _get_eutils_items(pmcids: Iterable[str]) -> dict[str, dict[str, t.Any]]:
+def _get_eutils_items(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
     """Get PMC publication metadata, keyed by PMC ID."""
     args = {"db": "pmc", "id": ",".join(pmcids), "retmode": "xml"}
     if api_key:
@@ -164,7 +164,7 @@ def _get_eutils_items(pmcids: Iterable[str]) -> dict[str, dict[str, t.Any]]:
         article_meta = article_xml.find("./front/article-meta")
         if article_meta is None:
             continue
-        full_pmcid = article_meta.findtext("./article-id[@pub-id-type='pmcid']") or ""
+        full_pmcid = article_meta.findtext("./article-id[@pub-id-type='pmcid']")
         if not full_pmcid:
             continue
         pmcid = full_pmcid.removeprefix("PMC")
