@@ -156,7 +156,7 @@ def _get_eutils_items(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
     if api_key:
         args["api_key"] = api_key
     efetch_resp = get(f"{eutils_url}/efetch.fcgi?{urlencode(args)}")
-    eutils_metadata: dict[str, dict[str, t.Any]] = {}
+    eutils_items: dict[str, dict[str, t.Any]] = {}
 
     for article_xml in etree.XML(efetch_resp.content).xpath("/pmc-articleset/article"):
         article_meta = article_xml.find("./front/article-meta")
@@ -171,7 +171,7 @@ def _get_eutils_items(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
             iter(article_meta.xpath("./custom-meta-group/custom-meta[meta-name='pmc-license-ref']/meta-value/text()")),
             "",
         )
-        eutils_metadata[pmcid] = {
+        eutils_items[pmcid] = {
             "title": extract_text(article_meta.find("./title-group/article-title"), allow_none=True) or "",
             "abstract": _get_abstract(article_meta),
             "journal": extract_text(
@@ -188,7 +188,7 @@ def _get_eutils_items(pmcids: list[str]) -> dict[str, dict[str, t.Any]]:
             "publishedDate": _get_publication_date(article_meta),
         }
 
-    return eutils_metadata
+    return eutils_items
 
 
 def _get_abstract(article_meta: ElementType) -> str:
